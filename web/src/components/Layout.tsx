@@ -11,6 +11,7 @@ interface LayoutProps {
 const NAV_ITEMS: Array<{ route: AppRoute; label: string; hash?: string }> = [
   { route: "/", label: "Overview" },
   { route: "/studio", label: "Studio" },
+  { route: "/tms", label: "Team TMS" },
   { route: "/compare", label: "Comparison" },
   { route: "/", label: "Pricing", hash: "pricing" },
   { route: "/docs", label: "Docs" },
@@ -69,6 +70,9 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
           </div>
 
           <div className="footer-links">
+            <a href="/tms" onClick={handleLink("/tms")}>
+              Team TMS
+            </a>
             <a href="/xliff-editor" onClick={handleLink("/xliff-editor")}>
               XLIFF Editor
             </a>

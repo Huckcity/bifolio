@@ -2456,3 +2456,180 @@ async fn billing_apply_valid_ed25519_licence_upgrades_tenant_to_site() {
     assert_eq!(resp["tenant"]["plan"], "site");
     assert_eq!(resp["tenant"]["seat_limit"], 50);
 }
+
+// ===========================================================================
+// 11. Static SPA Hosting & API/Tenant Boundary Isolation
+// ===========================================================================
+
+#[test]
+fn cli_args_parse_static_dir_bind_and_db() {
+    let mut cfg = ServerConfig::for_tests();
+    let help = cfg
+        .apply_cli_args([
+            "--static-dir",
+            "/tmp/bifolio-web-dist",
+            "--bind=127.0.0.1:9091",
+            "--db",
+            "/tmp/bifolio-test.sqlite",
+        ])
+        .expect("parse valid CLI args");
+    assert!(!help);
+    assert_eq!(
+        cfg.static_dir.as_deref(),
+        Some(std::path::Path::new("/tmp/bifolio-web-dist"))
+    );
+    assert_eq!(cfg.bind_addr.to_string(), "127.0.0.1:9091");
+    assert_eq!(
+        cfg.db_path.as_deref(),
+        Some(std::path::Path::new("/tmp/bifolio-test.sqlite"))
+    );
+
+    let err = cfg
+        .apply_cli_args(["--static-dir"])
+        .expect_err("missing value should fail");
+    assert!(err.contains("--static-dir"));
+}
+
+#[tokio::test]
+async fn static_spa_hosting_serves_assets_with_wasm_mime_and_preserves_api_tenant_isolation() {
+    let tmp_dir =
+        std::env::temp_dir().join(format!("bifolio-static-test-{}", uuid::Uuid::new_v4()));
+    let assets_dir = tmp_dir.join("assets");
+    let tms_dir = tmp_dir.join("tms");
+    std::fs::create_dir_all(&assets_dir).expect("create assets dir");
+    std::fs::create_dir_all(&tms_dir).expect("create tms dir");
+
+    std::fs::write(
+        tmp_dir.join("index.html"),
+        "<!doctype html><html><body>ROOT_INDEX</body></html>",
+    )
+    .expect("write root index");
+    std::fs::write(
+        tms_dir.join("index.html"),
+        "<!doctype html><html><body>TMS_PRERENDER</body></html>",
+    )
+    .expect("write tms index");
+    std::fs::write(assets_dir.join("app.js"), "console.log('bifolio');").expect("write js");
+    std::fs::write(assets_dir.join("engine.wasm"), b"\0asm\x01\0\0\0").expect("write wasm");
+
+    let mut cfg = ServerConfig::for_tests();
+    cfg.static_dir = Some(tmp_dir.clone());
+    let state = AppState::from_config(cfg).expect("init app state with static_dir");
+    let app = build_router(state);
+
+    // 1. Root index HTML
+    let (s, hdrs, bytes) = send_raw(&app, Method::GET, "/", None, &[], Vec::new()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        hdrs.get("content-type").unwrap().to_str().unwrap(),
+        "text/html; charset=utf-8"
+    );
+    assert!(String::from_utf8(bytes).unwrap().contains("ROOT_INDEX"));
+
+    // 2. Prerendered /tms route
+    let (s, hdrs, bytes) = send_raw(&app, Method::GET, "/tms", None, &[], Vec::new()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        hdrs.get("content-type").unwrap().to_str().unwrap(),
+        "text/html; charset=utf-8"
+    );
+    assert!(String::from_utf8(bytes).unwrap().contains("TMS_PRERENDER"));
+
+    // 3. SPA fallback for unknown client route
+    let (s, _, bytes) = send_raw(
+        &app,
+        Method::GET,
+        "/tms/projects/some-client-view",
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(String::from_utf8(bytes).unwrap().contains("ROOT_INDEX"));
+
+    // 4. Proper JS & WASM MIME types
+    let (s, hdrs, _) = send_raw(&app, Method::GET, "/assets/app.js", None, &[], Vec::new()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        hdrs.get("content-type").unwrap().to_str().unwrap(),
+        "application/javascript; charset=utf-8"
+    );
+
+    let (s, hdrs, wasm_bytes) = send_raw(
+        &app,
+        Method::GET,
+        "/assets/engine.wasm",
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        hdrs.get("content-type").unwrap().to_str().unwrap(),
+        "application/wasm"
+    );
+    assert_eq!(wasm_bytes, b"\0asm\x01\0\0\0");
+
+    // 5. Missing file asset with extension returns 404 (not HTML)
+    let (s, _, _) = send_raw(
+        &app,
+        Method::GET,
+        "/assets/missing.wasm",
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // 6. Path traversal attempt is rejected
+    let (s, _, _) = send_raw(
+        &app,
+        Method::GET,
+        "/assets/../../etc/passwd",
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // 7. Unknown /api/v1/* returns JSON 404 (never SPA HTML)
+    let (s, hdrs, body) = send_json(&app, Method::GET, "/api/v1/nonexistent", None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert!(
+        hdrs.get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("application/json")
+    );
+    assert_eq!(body["error"]["code"], "not_found");
+
+    // 8. Existing /api/v1/* auth and tenant isolation still hold with static_dir active
+    let (s, _, _) = send_json(&app, Method::GET, "/api/v1/projects", None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    let tenant_a = signup_tenant(&app, "Static Org A", "a@static.test").await;
+    let tenant_b = signup_tenant(&app, "Static Org B", "b@static.test").await;
+    let proj_a = create_project(&app, &tenant_a.token, "Tenant A Static Project").await;
+
+    let (s, _, _) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/projects/{proj_a}"),
+        Some(&tenant_b.token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // 9. /health remains JSON
+    let (s, _, health_body) = send_json(&app, Method::GET, "/health", None, None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(health_body["status"], "ok");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

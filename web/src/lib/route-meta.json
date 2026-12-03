@@ -11,6 +11,12 @@
     "ogTitle": "Bifolio Browser Studio — 100% Local XLIFF & LQA Workbench",
     "ogDescription": "Upload or paste localization files with zero server uploads. Live ICU plural, placeholder, tag, and TBX glossary diagnostics in your browser."
   },
+  "/tms": {
+    "title": "Bifolio Team TMS — Private Web CAT Workbench & Shared TM",
+    "description": "Run a single-binary team CAT server with shared SQLite WAL translation memory, TBX v3 glossaries, live WebSocket collaboration, RBAC, and 44-rule LQA.",
+    "ogTitle": "Bifolio Team TMS — Private Web CAT & Shared SQLite TM",
+    "ogDescription": "Collaborate on XLIFF 2.1, SDLXLIFF, PO, Fluent, and Android XML on your own hardware with live WebSocket sync, reviewer approvals, and SARIF 2.1.0 LQA."
+  },
   "/compare": {
     "title": "Bifolio vs Trados, memoQ, Phrase, Lokalise & Crowdin",
     "description": "Compare published pricing, OS support, word limits, and measured speed across Bifolio, RWS Trados Studio, memoQ, Phrase TMS, Lokalise, and Crowdin.",
