@@ -237,7 +237,7 @@ describe("Bifolio Billing Worker", () => {
     assert.equal(verified.claims?.licence_id, ret.licence_id);
     assert.equal(verified.claims?.tier, "pro");
 
-    // 4. HTML /claim page renders key by text and v0.2.0 download links
+    // 4. HTML /claim page renders key by text and v0.3.0 download links
     const rClaim = await handleRequest(
       new Request("http://127.0.0.1:8787/claim?session_id=cs_test_life_001"),
       env,
@@ -246,8 +246,9 @@ describe("Bifolio Billing Worker", () => {
     const claimHtml = await rClaim.text();
     assert.ok(claimHtml.includes(ret.licence_key));
     assert.ok(claimHtml.includes("[hidden]{display:none!important}"));
-    assert.ok(claimHtml.includes("Download Signed Bifolio 0.2.0 Binaries"));
-    assert.ok(claimHtml.includes("bifolio-v0.2.0-aarch64-apple-darwin.tar.gz"));
+    assert.ok(claimHtml.includes("Download Signed Bifolio 0.3.0 Binaries"));
+    assert.ok(claimHtml.includes("Native Desktop App"));
+    assert.ok(claimHtml.includes("bifolio-v0.3.0-aarch64-apple-darwin.tar.gz"));
     assert.ok(claimHtml.includes("https://github.com/Huckcity/bifolio/releases/latest"));
 
     // 5. Lost-key resend finds active licence case-insensitively

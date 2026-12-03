@@ -33,8 +33,9 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
           <div>
             <h2 className="section-title">Annual seat licensing with zero per-word metering</h2>
             <p className="section-lead">
-              Every paid tier includes the Native CLI, local Web CAT server, Browser WASM Studio,
-              unlimited words, unlimited locales, and offline Ed25519 licence verification.
+              Every paid tier includes the Native Desktop App, Native CLI, private Team TMS
+              server, Browser WASM Studio, unlimited words, unlimited locales, and offline Ed25519
+              licence verification.
             </p>
           </div>
         </div>
@@ -81,8 +82,8 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
             </div>
             <div className="price-per-seat">1 named seat · £290/seat/yr</div>
             <p className="price-summary">
-              Native CLI, local Web CAT server, and offline Ed25519 key for macOS, Linux, and
-              Windows.
+              Native Desktop App, Native CLI, local Web CAT server, and offline Ed25519 key for
+              macOS, Linux, and Windows.
             </p>
             <ul className="price-features">
               <li>Unlimited segments and unlimited words across 19 file formats</li>
@@ -139,7 +140,7 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
               <li>50 team seats (£78/seat/yr) with unlimited words and target locales</li>
               <li>Multi-tenant RBAC and immutable SQLite audit logs</li>
               <li>Rust and WebAssembly engine embedding licence</li>
-              <li>Native CLI, local Web CAT server, and Browser WASM Studio</li>
+              <li>Native Desktop App, Native CLI, private Team TMS, and Browser WASM Studio</li>
             </ul>
             <button
               type="button"

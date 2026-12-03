@@ -1,6 +1,6 @@
 # Bifolio — Launch & Distribution Kit
 
-Ready-to-post drafts and distribution checklist for Adam to review and publish manually. Every metric below comes directly from `docs/SCOREBOARD.md` (revision `a4840a0`, release `0.2.0`) and every incumbent price comes from `docs/PICK.md`. Live site: `https://bifolio.io` · Browser Studio: `https://bifolio.io/studio` · Releases: `https://github.com/Huckcity/bifolio/releases/latest`.
+Ready-to-post drafts and distribution checklist for Adam to review and publish manually. Every metric below comes directly from `docs/SCOREBOARD.md` (release `0.3.0`) and every incumbent price comes from `docs/PICK.md`. Live site: `https://bifolio.io` · Browser Studio: `https://bifolio.io/studio` · Team TMS: `https://bifolio.io/tms` · Releases: `https://github.com/Huckcity/bifolio/releases/latest`.
 
 ---
 
@@ -28,13 +28,13 @@ Every engine is checked headlessly by 7 independent external judges against publ
 - **LISA SRX 2.0 segmentation (`bifolio-srx`):** `srx20.xsd` valid, `99.903%` boundary F1 against Okapi Framework 1.48.0 across `2,574` EN/DE/FR/ES/JA/AR OPUS paragraphs at `26.23×` Okapi speed.
 - **44-rule LQA & SARIF 2.1.0 (`bifolio-lqa`):** `100.0%` precision, `100.0%` recall, `100.0%` critical recall (`315/315`) on `1,322` labeled cases emitting OASIS SARIF 2.1.0 for GitHub Code Scanning.
 - **Directory batch run (`bifolio-e2e`):** `5.61×` faster than Okapi `tikal.sh -x` on 16 Git `.po` files (`11.5 MiB`) with `26/26` externally validated outputs (`12,992` segments).
-- **Parser fuzzing (`fuzz/`):** 8 libFuzzer + ASan targets completed `3.64M` (`3,636,679`) clean post-fix executions after catching and fixing 3 real parser bugs (double-BOM Android slice panic, multibyte UTF-8 Fluent escape slice panic, and unbounded CLDR exponent OOM).
+- **Parser fuzzing (`fuzz/`):** 8 libFuzzer + ASan targets completed a full **8-CPU-hour campaign (`59.49M` clean post-fix executions; `81.15M` total Wave 4 execs, 0 crashes/OOMs/timeouts)** after catching and fixing 5 real parser/DoS bugs (double-BOM Android slice panic, multibyte UTF-8 Fluent escape panic, unbounded CLDR exponent OOM, unbounded Fluent/ICU recursion stack overflow, and exponential glob brace-expansion DoS).
 
 Licensing and downloads:
 
-- Signed macOS (Apple Developer ID + notarised), Windows (Azure Trusted Signing), and static Linux musl binaries are live on release `0.2.0`: https://github.com/Huckcity/bifolio/releases/latest
-- Core engines, CLI, WASM studio, and single-binary Axum + SQLite TMS server are BSL 1.1 (free for open-source projects, non-commercial use, evaluation, single-file CLI checks, and browser studio up to 500 segments/file; converts to Apache 2.0 on 2030-12-03). Commercial tiers are Pro £290/yr (1 seat), Team £990/yr (5-seat packs, scaling up to 45 seats at checkout), and Site £3,900/yr (50 seats) with unlimited words and locales. GitHub Action and VS Code extension are MIT.
-- Honest current status: a packaged Tauri desktop shell is queued for M3, continuous 1-hour fuzz runs per parser are scheduled before GA, and VS Code / GitHub Marketplace store listings are pending publisher verification (the `.vsix` ships directly on GitHub Releases today).
+- Signed macOS (Apple Developer ID + notarised `.dmg` & CLI), Windows (Azure Trusted Signing `.msi`/`.exe` & CLI), and static Linux (`.deb`/`.AppImage` & musl CLI) installers are live on release `0.3.0`: https://github.com/Huckcity/bifolio/releases/latest
+- Core engines, native Tauri v2 desktop app, CLI, WASM studio, and single-binary Axum + SQLite Team TMS server (`--static-dir`) are BSL 1.1 (free for open-source projects, non-commercial use, evaluation, single-file CLI checks, and browser studio up to 500 segments/file; converts to Apache 2.0 on 2030-12-03). Commercial tiers are Pro £290/yr (1 seat), Team £990/yr (5-seat packs, scaling up to 45 seats at checkout), and Site £3,900/yr (50 seats) with unlimited words and locales. GitHub Action and VS Code extension are MIT.
+- Honest current status: VS Code Marketplace and GitHub Marketplace store listings are pending publisher verification (the `.vsix` ships directly on GitHub Releases today).
 
 Browser Studio: https://bifolio.io/studio
 Overview & Pricing: https://bifolio.io
@@ -54,7 +54,7 @@ Sharing **Bifolio**, a cross-platform localization engineering, Translation Memo
 
 Two recurring headaches pushed me to build it: spinning up a Windows VM on a Mac just to inspect, segment, or QA `.sdlxliff` and `.mqxliff` files, and paying cloud per-word tiers every time a software product adds more target locales.
 
-What works today on release `0.2.0`:
+What works today on release `0.3.0`:
 
 - **Native Trados & memoQ package handling:** Opens and round-trips `.sdlxliff` (preserving `<sdl:seg-defs>` confirmation states, match percentages, locks, and `<sdl:cmt-defs>` comments) and `.mqxliff` (preserving `mq:status`, `mq:percent`, `mq:locked`, `mq:maxlengthchars`, and `<mq:comments>`), plus XLIFF 2.1/2.0/1.2, Gettext `.po`/`.pot`, Mozilla Fluent `.ftl`, Android `strings.xml`, Apple `.strings`/`.xcstrings`, JSON/i18next/ARB/YAML, `.properties`, TMX 1.4b, and TBX v3.
 - **Zero-upload browser workbench:** You can test a seeded Trados `.sdlxliff` file or drop your own file into https://bifolio.io/studio — WebAssembly runs locally in your tab so NDA files stay on your machine.
@@ -67,10 +67,10 @@ Pricing and caveats:
 
 - **Free (£0):** Browser studio up to 500 segments/file, single-file CLI inspect/extract/check, plus free open-source and non-commercial use under BSL 1.1 (converts to Apache 2.0 on 2030-12-03).
 - **Commercial:** Flat annual seat pricing with offline Ed25519 keys and unlimited words/locales — Pro £290/yr (1 seat), Team £990/yr (5-seat packs, scaling up to 45 seats at checkout, includes single-binary Web CAT server), Site £3,900/yr (50 seats).
-- **Honest limitations:** Binary `.sdltm`/`.sdltb` databases need to be exported from Trados to TMX/TBX before import, and a packaged Tauri desktop shell is queued for M3 (signed macOS notarised, Windows Azure Trusted Signing, and static Linux CLI binaries + Browser Studio are live today).
+- **Honest limitations:** Binary `.sdltm`/`.sdltb` databases need to be exported from Trados to TMX/TBX before import. Native desktop installers (`.dmg`, `.msi`, `.deb`, `.AppImage`), signed CLI binaries, private Team TMS, and Browser Studio are all live today.
 
 Try the browser studio (with a seeded `.sdlxliff` sample): https://bifolio.io/studio
-Signed `0.2.0` binaries: https://github.com/Huckcity/bifolio/releases/latest
+Signed `0.3.0` desktop installers & CLI: https://github.com/Huckcity/bifolio/releases/latest
 Trados comparison & migration guide: https://bifolio.io/vs-trados
 
 Would appreciate feedback from anyone working with complex `.sdlxliff` or `.mqxliff` packages on macOS or Linux.
@@ -97,7 +97,7 @@ Free for open-source projects, evaluation, single-file CLI checks, and browser u
 
 Browser Studio: https://bifolio.io/studio
 ICU Plural Checker overview: https://bifolio.io/icu-plural-checker
-Signed `0.2.0` binaries & GitHub Action: https://github.com/Huckcity/bifolio
+Signed `0.3.0` desktop app, CLI & GitHub Action: https://github.com/Huckcity/bifolio
 
 ---
 
@@ -107,17 +107,19 @@ Signed `0.2.0` binaries & GitHub Action: https://github.com/Huckcity/bifolio
 
 **Body:**
 
-Sharing **Bifolio** (release `0.2.0`), an 11-crate Rust 2024 workspace (`unsafe_code = "forbid"`, zero clippy warnings, `139/139` workspace tests passing) that implements a complete local-first localization stack: 19 lossless format codecs, LISA SRX 2.0 segmentation, ICU MessageFormat 1 & 2 + Unicode CLDR 49 plural evaluation, a fuzzy Translation Memory engine, a 44-rule LQA analyzer emitting SARIF 2.1.0, offline Ed25519 licensing, a `wasm-bindgen` browser studio, and a multi-tenant Axum + SQLite TMS server.
+Sharing **Bifolio** (release `0.3.0`), an 11-crate Rust 2024 workspace + native Tauri v2 desktop app (`unsafe_code = "forbid"`, zero clippy warnings, `164/164` Rust tests passing across workspace and desktop) that implements a complete local-first localization stack: 19 lossless format codecs, LISA SRX 2.0 segmentation, ICU MessageFormat 1 & 2 + Unicode CLDR 49 plural evaluation, a fuzzy Translation Memory engine, a 44-rule LQA analyzer emitting SARIF 2.1.0, offline Ed25519 licensing, a `wasm-bindgen` browser studio, and a single-binary multi-tenant Axum + SQLite Team TMS server.
 
 A few Rust architecture choices that paid off:
 
 1. **Single frozen IR crate (`bifolio-core`) shared across CLI, WASM, and Axum:** All 7 engine crates depend strictly on `bifolio-core` with zero sibling coupling. The same Rust parser, ICU, TM, and LQA crates compile to signed native binaries (macOS Developer ID + notarised, Windows Azure Trusted Signing, static Linux musl) and a `1.03 MB` (`0.99 MiB`) gzipped WASM bundle (`3.52 MB` raw) powering https://bifolio.io/studio.
 2. **CSR trigram/bigram candidate index + bit-parallel Myers edit distance (`bifolio-tm`):** Loading `105,000` unique `en -> fr` OPUS-GNOME/KDE4/Ubuntu TUs into SQLite WAL takes `392.5 ms`. Candidate pruning plus bit-parallel Myers scoring reaches **`4,935.1` lookups/sec** with **`99.54%` Recall@5** (`216/217`, Pearson `r = 0.9991`) measured against an exact brute-force Levenshtein oracle.
-3. **8-target libFuzzer + ASan campaign (`fuzz/`):** Fuzzing `xliff2`, `po`, `android_xml`, `tmx_tbx`, `icu_mf1_mf2`, `fluent`, `srx`, and `sdl_mqxliff` surfaced 3 genuine parser bugs before release:
+3. **8-target, 8-CPU-hour libFuzzer + ASan campaign (`fuzz/`):** Fuzzing `xliff2`, `po`, `android_xml`, `tmx_tbx`, `icu_mf1_mf2`, `fluent`, `srx`, and `sdl_mqxliff` for 1 full hour per target surfaced 5 genuine parser/DoS bugs before release:
    - `android.rs`: slice panic on double UTF-8 BOM input (fixed in `68f1da9`)
    - `fluent.rs`: multibyte UTF-8 boundary panic inside unicode escape parsing (fixed in `4ddb416`)
    - `cldr/mod.rs`: unbounded scientific-notation exponent causing OOM during plural operand parsing (fixed in `4ddb416`)
-   All 3 have permanent regression unit tests, followed by **`3,636,679` (`3.64M`) clean post-fix executions** (90s per target, 0 crashes, 0 OOMs, 0 timeouts).
+   - `fluent.rs` / `icu_mf1.rs`: unbounded recursion stack overflow on deeply nested `{` / tags (fixed in `03b402d`)
+   - `project.rs`: exponential glob brace-expansion DoS on `"{a,b}".repeat(26)` (fixed in `5869c62`)
+   All 5 have permanent regression unit tests, followed by **`59,494,307` (`59.49M`) clean post-fix executions** (8.00 CPU-hours, 0 crashes, 0 OOMs, 0 timeouts).
 4. **7 black-box external judges (`bench/`):** Every engine runs through independent Python judges invoking `xmllint` (OASIS XLIFF 2.1 XSD, SRX 2.0 XSD, TMX 1.4b DTD, TBX v3 RNG), GNU `msgfmt --check --strict`, Okapi Framework 1.48.0, `cldr-core@49.0.0`, `@formatjs/icu-messageformat-parser`, and `@fluent/syntax`:
    - OASIS XLIFF 2.1: `51/51` valid (`100.0%`), `157/157` invalid rejected (`100.0%`)
    - SRX 2.0 vs Okapi: `99.903%` F1 (`2,574` paragraphs), **`26.23×`** faster
@@ -128,7 +130,7 @@ A few Rust architecture choices that paid off:
 Core crates are BSL 1.1 (free for OSS, non-commercial, evaluation, and Free-tier use; Apache 2.0 on 2030-12-03); GitHub Action, VS Code plugin, and benchmark generators are MIT.
 
 Live WASM Studio: https://bifolio.io/studio
-Source & Release `0.2.0`: https://github.com/Huckcity/bifolio
+Source & Release `0.3.0`: https://github.com/Huckcity/bifolio
 
 ---
 

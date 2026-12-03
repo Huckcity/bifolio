@@ -1213,16 +1213,17 @@ async function handleClaimPage(url: URL, env: WorkerEnv): Promise<Response> {
     </div>
     <h2>Offline Licence Token</h2>
     <pre class="key-box" id="licence-key">${escapeHtml(keyText)}</pre>
-    <h2>Download Signed Bifolio 0.2.0 Binaries</h2>
+    <h2>Download Signed Bifolio 0.3.0 Binaries &amp; Desktop App</h2>
     <div class="dl-grid">
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-aarch64-apple-darwin.tar.gz">macOS (Apple Silicon)<span class="dl-sub">Notarised tar.gz</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-x86_64-apple-darwin.tar.gz">macOS (Intel x64)<span class="dl-sub">Notarised tar.gz</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-x86_64-pc-windows-msvc.zip">Windows (x64)<span class="dl-sub">Signed zip</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-x86_64-unknown-linux-musl.tar.gz">Linux (x64 musl)<span class="dl-sub">Static binary</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-aarch64-unknown-linux-musl.tar.gz">Linux (arm64 musl)<span class="dl-sub">Static binary</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-vscode-v0.2.0.vsix">VS Code Extension<span class="dl-sub">bifolio-vscode-v0.2.0.vsix</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/tag/v0.3.0">Native Desktop App<span class="dl-sub">macOS .dmg · Windows .msi · Linux .deb/.AppImage</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.3.0/bifolio-v0.3.0-aarch64-apple-darwin.tar.gz">macOS CLI (Apple Silicon)<span class="dl-sub">Notarised tar.gz</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.3.0/bifolio-v0.3.0-x86_64-apple-darwin.tar.gz">macOS CLI (Intel x64)<span class="dl-sub">Notarised tar.gz</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.3.0/bifolio-v0.3.0-x86_64-pc-windows-msvc.zip">Windows CLI (x64)<span class="dl-sub">Signed zip</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.3.0/bifolio-v0.3.0-x86_64-unknown-linux-musl.tar.gz">Linux CLI (x64 musl)<span class="dl-sub">Static binary</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.3.0/bifolio-v0.3.0-aarch64-unknown-linux-musl.tar.gz">Linux CLI (arm64 musl)<span class="dl-sub">Static binary</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.3.0/bifolio-vscode-v0.3.0.vsix">VS Code Extension<span class="dl-sub">bifolio-vscode-v0.3.0.vsix</span></a>
     </div>
-    <p><a href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/SHA256SUMS.txt">Verify SHA256SUMS.txt</a> · <a href="https://github.com/Huckcity/bifolio/releases/latest">All release assets</a></p>
+    <p><a href="https://github.com/Huckcity/bifolio/releases/download/v0.3.0/SHA256SUMS.txt">Verify SHA256SUMS.txt</a> · <a href="https://github.com/Huckcity/bifolio/releases/latest">All release assets (CLI + Desktop)</a></p>
     <h2>Activate in Bifolio CLI</h2>
     <pre class="key-box">bifolio licence verify "${escapeHtml(keyText)}" --json</pre>
     <p>Manage billing or cancel anytime in the <a href="${escapeHtml(portalUrl)}">Stripe Customer Portal</a>. Issued by ALGD LTD (company number NI744090).</p>

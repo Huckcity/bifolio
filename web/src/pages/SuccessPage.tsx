@@ -150,7 +150,7 @@ bifolio licence verify "$BIFOLIO_LICENCE_KEY" --json`}</pre>
           </div>
 
           <pre className="code-block">{`# Quick install on macOS (Apple Silicon) or Linux (x64)
-curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-aarch64-apple-darwin.tar.gz | tar -xz
+curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.3.0/bifolio-v0.3.0-aarch64-apple-darwin.tar.gz | tar -xz
 ./bifolio --version`}</pre>
         </div>
       </div>

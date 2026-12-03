@@ -77,8 +77,9 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
                 Catch release-breaking string bugs and migrate legacy packages locally
               </h2>
               <p className="section-lead">
-                Bifolio ships as a native CLI, a local Web CAT server you run on your own machine,
-                and a zero-install Browser WASM Studio sharing the exact same verified Rust core.
+                Bifolio ships as a native desktop app, a native CLI, a single-binary Web CAT &amp;
+                Team TMS server you run on your own hardware, and a zero-install Browser WASM Studio
+                sharing the exact same verified Rust core.
               </p>
             </div>
           </div>
@@ -101,8 +102,8 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
               <div className="proof-label">Faster extract &amp; export than Okapi tikal</div>
             </div>
             <div className="proof-cell">
-              <div className="proof-val">3.64M</div>
-              <div className="proof-label">Clean parser fuzz runs · 44 LQA rules</div>
+              <div className="proof-val">59.49M</div>
+              <div className="proof-label">Clean parser fuzz runs (8 CPU-h) · 44 LQA rules</div>
             </div>
           </div>
 
@@ -242,7 +243,7 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
                 <tr className="highlight-row">
                   <td>Bifolio</td>
                   <td>£290/yr Pro · £990/yr Team (5-seat packs, up to 45 seats) · £3,900/yr Site (50 seats)</td>
-                  <td>Native CLI + local Web CAT server + Browser WASM (macOS, Linux, Windows)</td>
+                  <td>Native Desktop App + CLI + private Team TMS + Browser WASM (macOS, Linux, Windows)</td>
                   <td>Flat annual seat licence, unlimited words and locales</td>
                 </tr>
                 <tr>

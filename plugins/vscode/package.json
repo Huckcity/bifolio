@@ -2,7 +2,7 @@
   "name": "bifolio-vscode",
   "displayName": "Bifolio — Localization, ICU/Fluent & Automated LQA",
   "description": "Live inline Localization QA (44 rules, MQM), ICU MessageFormat 1 & 2 validation, and pseudo-localization preview for XLIFF, Gettext PO, Mozilla Fluent (.ftl), and Android strings.xml.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "algd-ltd",
   "license": "MIT",
   "repository": {

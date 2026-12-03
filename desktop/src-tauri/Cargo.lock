@@ -239,7 +239,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "bifolio-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "bifolio-format"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bifolio-core",
  "quick-xml 0.37.5",
@@ -282,7 +282,7 @@ dependencies = [
 
 [[package]]
 name = "bifolio-icu"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bifolio-core",
  "regex",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "bifolio-licence"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "bifolio-core",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "bifolio-lqa"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bifolio-core",
  "bifolio-icu",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "bifolio-srx"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bifolio-core",
  "fancy-regex",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "bifolio-sync"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bifolio-core",
  "quick-xml 0.37.5",
@@ -332,7 +332,7 @@ dependencies = [
 
 [[package]]
 name = "bifolio-tm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bifolio-core",
  "quick-xml 0.37.5",

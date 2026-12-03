@@ -2,7 +2,7 @@
 
 Every core engine in Bifolio is gated by an independent local headless judge in `bench/`. Each judge invokes the compiled `bifolio` binary as a black box and grades its outputs against external validators, public schemas, reference parsers, and real open-source localization corpora.
 
-All results below were recorded on commit `a4840a0` (`bifolio 0.1.0`, `2026-12-03T13:44:08Z`, `--full` mode, total runtime `202.77s`, **7/7 PASS**).
+All summary results below were recorded on `bifolio 0.3.0` (`2026-12-03T23:32:08Z`, `--full` mode, total runtime `214.89s`, **7/7 PASS**).
 
 ---
 
@@ -44,17 +44,17 @@ python3 bench/judge_e2e.py --full --bin target/release/bifolio
 
 ---
 
-## Summary Table (`a4840a0`, `--full`)
+## Summary Table (`bifolio 0.3.0`, `--full`)
 
-| # | Component | Judge Script | Charter Target | Verified Result (`a4840a0`) | Elapsed | Status |
+| # | Component | Judge Script | Charter Target | Verified Result (`0.3.0`) | Elapsed | Status |
 |---|---|---|---|---|---:|---|
-| 1 | `bifolio-format` | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0%/100.0%, XSD 100.0%, PO 100.0%, FTL 100.0%, XML 100.0%, TMX 100.0% | 157.7s | **PASS** |
-| 2 | `bifolio-srx` | `bench/judge_srx.py` | SRX XSD valid, F1 >=99% vs Okapi, >=5.0x speed | XSD=OK, F1 99.903%, 26.23x Okapi | 3.3s | **PASS** |
-| 3 | `bifolio-icu` | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | CLDR49 100.0%, FormatJS 100.0%, Fluent 100.0% | 0.4s | **PASS** |
-| 4 | `bifolio-tm` | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps | DTD=OK, R@5 99.54%, r=0.9991, 4,935.1 qps | 36.6s | **PASS** |
-| 5 | `bifolio-lqa` | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF 2.1.0 valid | P 100.0%, R 100.0%, CritR 100.0%, SARIF=OK | 0.2s | **PASS** |
-| 6 | `bifolio-sync/licence` | `bench/judge_sync_licence.py` | Ed25519 100%, SDL/MQXLIFF 100%, Stripe E2E | Crypto 100.0% (8/8), Mig 100.0% (2/2), Stripe=OK | 0.2s | **PASS** |
-| 7 | `bifolio-e2e` | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26), SARIF=OK, 5.61x tikal | 4.1s | **PASS** |
+| 1 | `bifolio-format` | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0%/100.0%, XSD 100.0%, PO 100.0%, FTL 100.0%, XML 100.0%, TMX 100.0% | 166.7s | **PASS** |
+| 2 | `bifolio-srx` | `bench/judge_srx.py` | SRX XSD valid, F1 >=99% vs Okapi, >=5.0x speed | XSD=OK, F1 99.903%, 27.7x Okapi | 3.7s | **PASS** |
+| 3 | `bifolio-icu` | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | CLDR49 100.0%, FormatJS 100.0%, Fluent 100.0% | 0.5s | **PASS** |
+| 4 | `bifolio-tm` | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps | DTD=OK, R@5 99.54%, r=0.9991, 4,481.9 qps | 38.2s | **PASS** |
+| 5 | `bifolio-lqa` | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF 2.1.0 valid | P 100.0%, R 100.0%, CritR 100.0%, SARIF=OK | 0.3s | **PASS** |
+| 6 | `bifolio-sync/licence` | `bench/judge_sync_licence.py` | Ed25519 100%, CLI gating 100%, SDL/MQXLIFF 100%, Stripe E2E | Crypto 100.0% (8/8), Gate 100.0% (12/12), Mig 100.0% (2/2), Stripe=OK | 0.3s | **PASS** |
+| 7 | `bifolio-e2e` | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26), SARIF=OK, 5.75x tikal | 4.8s | **PASS** |
 
 ---
 

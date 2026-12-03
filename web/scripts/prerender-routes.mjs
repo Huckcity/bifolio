@@ -24,7 +24,7 @@ const SOFTWARE_APP_LD = {
   name: "Bifolio",
   applicationCategory: "DeveloperApplication",
   operatingSystem: "macOS, Linux, Windows, WebAssembly",
-  softwareVersion: "0.2.0",
+  softwareVersion: "0.3.0",
   url: "https://bifolio.io/",
   downloadUrl: "https://github.com/Huckcity/bifolio/releases/latest",
   image: "https://bifolio.io/og-image.png",
@@ -70,7 +70,7 @@ const FAQ_BY_ROUTE = {
     },
     {
       q: "Which operating systems does Bifolio support?",
-      a: "Bifolio ships signed native 0.2.0 binaries for macOS (Apple Silicon and Intel), Linux (x64 and arm64 musl), and Windows (x64), plus Browser WebAssembly Studio.",
+      a: "Bifolio ships signed native 0.3.0 desktop installers (.dmg, .msi, .deb, .AppImage) and CLI binaries for macOS (Apple Silicon and Intel), Linux (x64 and arm64 musl), and Windows (x64), plus Browser WebAssembly Studio and a single-binary Team TMS server.",
     },
     {
       q: "Are there any per-word or target locale fees?",

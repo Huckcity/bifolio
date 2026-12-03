@@ -4,30 +4,30 @@
 
 Edit XLIFF 2.1, Trados `.sdlxliff`, memoQ `.mqxliff`, Gettext `.po`, Mozilla Fluent `.ftl`, and Android `strings.xml` locally, catch broken Unicode CLDR 49 plurals and tags with 44 deterministic LQA checks, and pay £290/yr per seat for unlimited words.
 
-- **Try Free in Your Browser (zero install, files stay on your device):** [https://bifolio.io/studio](https://bifolio.io/studio)
-- **Download Signed Release `0.2.0` Binaries (macOS notarised · Windows signed · Linux musl · VS Code `.vsix`):** [https://github.com/Huckcity/bifolio/releases/latest](https://github.com/Huckcity/bifolio/releases/latest)
+- **Try Free in Your Browser (zero install, files stay on your device):** [https://bifolio.io/studio](https://bifolio.io/studio) · **Private Team TMS:** [https://bifolio.io/tms](https://bifolio.io/tms)
+- **Download Signed Release `0.3.0` Binaries & Native Desktop App (macOS notarised `.dmg`/CLI · Windows signed `.msi`/CLI · Linux `.deb`/`.AppImage`/musl · VS Code `.vsix`):** [https://github.com/Huckcity/bifolio/releases/latest](https://github.com/Huckcity/bifolio/releases/latest)
 - **Pricing & Licensing (14-day full refund, offline Ed25519 keys):** [https://bifolio.io/#pricing](https://bifolio.io/#pricing)
 - **Incumbent Comparison:** [https://bifolio.io/compare](https://bifolio.io/compare) · [Trados Alternative](https://bifolio.io/vs-trados) · [Lokalise & Crowdin Alternative](https://bifolio.io/vs-lokalise-crowdin)
 
-Bifolio compiles the same Rust engines (`unsafe_code = "forbid"`, 11 crates) into a native CLI binary for macOS, Windows, and Linux, a `1.03 MB` gzipped WebAssembly browser studio, a single-binary multi-tenant Axum + SQLite Web CAT/TMS server, a GitHub Action, and a VS Code extension. Every engine is checked headlessly against external validators, reference parsers, and real open-source corpora. Bifolio makes zero regulatory certification assertions (no GxP, 21 CFR Part 11, HIPAA, PCI-DSS, SOC 2, or ISO 17100 claims).
+Bifolio compiles the same Rust engines (`unsafe_code = "forbid"`, 11 workspace crates + standalone Tauri v2 desktop app) into a native desktop workbench (`desktop/`), a native CLI binary for macOS, Windows, and Linux, a `1.03 MB` gzipped WebAssembly browser studio, a single-binary multi-tenant Axum + SQLite Web CAT/TMS server (`--static-dir`), a GitHub Action, and a VS Code extension. Every engine is checked headlessly against external validators, reference parsers, and real open-source corpora. Bifolio makes zero regulatory certification assertions (no GxP, 21 CFR Part 11, HIPAA, PCI-DSS, SOC 2, or ISO 17100 claims).
 
 ---
 
-## Verified Full-Corpus Scoreboard (`a4840a0` / Release `0.2.0`)
+## Verified Full-Corpus Scoreboard (Release `0.3.0`)
 
-Measured on revision `a4840a0` (`2026-12-03T13:44:08Z`, `--full` mode, total runtime `202.77s`, **7/7 PASS**). Workspace gates on the same snapshot: `cargo fmt --all -- --check` PASS, `cargo clippy --workspace --all-targets -- -D warnings` PASS (0 warnings), `cargo test --workspace` **139/139 PASS**, `node --test worker/test/worker.test.ts` **8/8 PASS**, rebuilt `bifolio-wasm` + `web` TypeScript/Vite build PASS.
+Measured on `bifolio 0.3.0` (`2026-12-03T23:32:08Z`, `--full` mode, total runtime `214.89s`, **7/7 PASS**). Workspace gates on the same snapshot: `cargo fmt --all -- --check` PASS, `cargo clippy --workspace --all-targets -- -D warnings` PASS (0 warnings), `cargo test --workspace` **148/148 PASS**, `desktop/src-tauri` `cargo test` **16/16 PASS** (164 total Rust tests), `node --test worker/test/worker.test.ts` **8/8 PASS**, rebuilt `bifolio-wasm` + `web` TypeScript/Vite build (13 prerendered routes incl. `/tms`) PASS.
 
-| Component | Independent Judge | Charter Target | Verified `--full` Score (`a4840a0`) | Elapsed | Status |
+| Component | Independent Judge | Charter Target | Verified `--full` Score (`0.3.0`) | Elapsed | Status |
 |---|---|---|---|---:|---|
-| **bifolio-format** | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0% (51/51) / 100.0% (157/157), XSD 100.0% (8/8), PO 100.0% (226/226), FTL 100.0% (400/400), XML 100.0% (127/127), TMX 100.0% (1,500 TUs) | 157.7s | **PASS** |
-| **bifolio-srx** | `bench/judge_srx.py` | SRX XSD valid, F1 >=99% vs Okapi, >=5.0× speed | XSD=OK, F1 99.903% (P 100.0%, R 99.806% across 2,574 paragraphs), **26.23× Okapi** | 3.3s | **PASS** |
-| **bifolio-icu** | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | **CLDR 49 100.0% (12,280/12,280 tests)**, FormatJS 100.0% (545/545), Fluent 100.0% (98/98) | 0.4s | **PASS** |
-| **bifolio-tm** | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps (100k+ TUs) | DTD=OK, R@5 99.54% (216/217), Pearson r=0.9991, **4,935 lookups/sec** (`4,935.1` qps on 105,000 OPUS TUs) | 36.6s | **PASS** |
-| **bifolio-lqa** | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF 2.1.0 valid | P 100.0%, R 100.0%, CritR 100.0% (315/315), SARIF=OK (1,322 cases, **44 rules**) | 0.2s | **PASS** |
-| **bifolio-sync/licence** | `bench/judge_sync_licence.py` | Ed25519 100%, SDL/MQXLIFF 100%, Stripe sandbox E2E | Crypto 100.0% (8/8), Mig 100.0% (2/2), Stripe=OK (ALGD Tests sandbox) | 0.2s | **PASS** |
-| **bifolio-e2e** | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0× Okapi tikal | ExtVal 100.0% (26/26 files, 12,992 segments), SARIF=OK, **5.61× tikal** | 4.1s | **PASS** |
+| **bifolio-format** | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0% (51/51) / 100.0% (157/157), XSD 100.0% (8/8), PO 100.0% (226/226), FTL 100.0% (400/400), XML 100.0% (127/127), TMX 100.0% (1,500 TUs) | 166.7s | **PASS** |
+| **bifolio-srx** | `bench/judge_srx.py` | SRX XSD valid, F1 >=99% vs Okapi, >=5.0× speed | XSD=OK, F1 99.903% (P 100.0%, R 99.806% across 2,574 paragraphs), **27.7× Okapi** | 3.7s | **PASS** |
+| **bifolio-icu** | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | **CLDR 49 100.0% (12,280/12,280 tests)**, FormatJS 100.0% (545/545), Fluent 100.0% (98/98) | 0.5s | **PASS** |
+| **bifolio-tm** | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps (100k+ TUs) | DTD=OK, R@5 99.54% (216/217), Pearson r=0.9991, **4,482 lookups/sec** (`4,481.9` qps on 105,000 OPUS TUs) | 38.2s | **PASS** |
+| **bifolio-lqa** | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF 2.1.0 valid | P 100.0%, R 100.0%, CritR 100.0% (315/315), SARIF=OK (1,322 cases, **44 rules**) | 0.3s | **PASS** |
+| **bifolio-sync/licence** | `bench/judge_sync_licence.py` | Ed25519 100%, CLI gating 100%, SDL/MQXLIFF 100%, Stripe sandbox E2E | Crypto 100.0% (8/8), Gate 100.0% (12/12), Mig 100.0% (2/2), Stripe=OK (ALGD Tests sandbox) | 0.3s | **PASS** |
+| **bifolio-e2e** | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0× Okapi tikal | ExtVal 100.0% (26/26 files, 12,992 segments), SARIF=OK, **5.75× tikal** | 4.8s | **PASS** |
 
-**Parser Fuzzing (`fuzz/`):** 8 libFuzzer + ASan targets (`fuzz_xliff2`, `fuzz_po`, `fuzz_android_xml`, `fuzz_tmx_tbx`, `fuzz_icu_mf1_mf2`, `fuzz_fluent`, `fuzz_srx`, `fuzz_sdl_mqxliff`) completed **`3,636,679` (`3.64M`) clean post-fix executions** (90s per target, 0 crashes, 0 OOMs, 0 timeouts). Three real parser defects caught during the initial campaign (`android.rs` double-BOM slice panic fixed in `68f1da9`, `fluent.rs` multibyte UTF-8 unicode escape slice panic and `cldr/mod.rs` unbounded exponent OOM DoS fixed in `4ddb416`) have permanent unit regression tests. See [fuzz/README.md](./fuzz/README.md).
+**Extended Parser Fuzzing (`fuzz/`):** All 8 libFuzzer + ASan targets (`fuzz_xliff2`, `fuzz_po`, `fuzz_android_xml`, `fuzz_tmx_tbx`, `fuzz_icu_mf1_mf2`, `fuzz_fluent`, `fuzz_srx`, `fuzz_sdl_mqxliff`) completed a continuous **1-hour-per-parser campaign (8.00 CPU-hours = `59,494,307` clean post-fix executions; `81,145,174` total Wave 4 execs, 0 crashes, 0 OOMs, 0 timeouts)**. Five real parser/DoS defects caught across the initial and 8-hour campaigns (`android.rs` double-BOM slice panic fixed in `68f1da9`, `fluent.rs` multibyte UTF-8 unicode escape slice panic and `cldr/mod.rs` unbounded exponent OOM fixed in `4ddb416`, `fluent.rs`/`icu_mf1.rs` unbounded recursion stack overflow fixed in `03b402d`, and `project.rs` exponential glob brace-expansion DoS fixed in `5869c62`) all have permanent regression unit tests. See [fuzz/README.md](./fuzz/README.md).
 
 See [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) for oracle versions, corpus licenses, and reproduction commands, and [docs/SCOREBOARD.md](./docs/SCOREBOARD.md) for the automated run history.
 
@@ -86,9 +86,9 @@ flowchart TB
 
 ## Quickstart
 
-### 1. Install Signed Release `0.2.0` Binaries (Fastest)
+### 1. Install Signed Release `0.3.0` Desktop App & CLI Binaries (Fastest)
 
-Download the signed archive for your OS (macOS Apple Silicon/Intel Developer ID signed & notarised, Windows x64 Azure Trusted Signing, static Linux x64/arm64 musl, and `SHA256SUMS.txt`) from [GitHub Releases](https://github.com/Huckcity/bifolio/releases/latest), unpack `bifolio` onto your `PATH`, and verify:
+Download the signed native desktop installer (`.dmg`, `.msi`, `.deb`, `.AppImage`) or CLI archive for your OS (macOS Apple Silicon/Intel Developer ID signed & notarised, Windows x64 Azure Trusted Signing, static Linux x64/arm64 musl, and `SHA256SUMS.txt` / `DESKTOP-SHA256SUMS.txt`) from [GitHub Releases](https://github.com/Huckcity/bifolio/releases/latest), unpack `bifolio` onto your `PATH`, and verify:
 
 ```bash
 bifolio --version
@@ -143,19 +143,21 @@ wasm-bindgen --target web --out-dir web/src/wasm-pkg target/wasm32-unknown-unkno
 cd web && npm run build
 ```
 
-### 3. Single-Binary Web CAT & TMS Server (`bifolio-server`)
+### 3. Single-Binary Private Web CAT & Team TMS Server (`bifolio-server`)
 
-Start the multi-tenant Axum + SQLite WAL server on your own machine or cloud host with RBAC (`admin`, `manager`, `reviewer`, `translator`) and tenant-scoped WebSocket collaboration:
+Start the multi-tenant Axum + SQLite WAL server on your own machine or cloud host with RBAC (`admin`, `manager`, `reviewer`, `translator`), tenant-scoped WebSocket collaboration, and built-in static SPA hosting (`--static-dir`) serving `/tms` directly:
 
 ```bash
 cargo build --release --bin bifolio-server
-BIFOLIO_BIND_ADDR=127.0.0.1:8080 \
-BIFOLIO_DB_PATH=./data/bifolio-tms.sqlite \
+cd web && npm install && npm run build && cd ..
 BIFOLIO_TOKEN_SECRET="$(openssl rand -hex 32)" \
-./target/release/bifolio-server
+./target/release/bifolio-server \
+  --bind 127.0.0.1:8080 \
+  --db ./data/bifolio-tms.sqlite \
+  --static-dir ./web/dist
 ```
 
-Verify liveness:
+Open `http://127.0.0.1:8080/tms` in your browser, or verify liveness:
 
 ```bash
 curl -s http://127.0.0.1:8080/health
