@@ -1,7 +1,7 @@
 # Bifolio — Status & Resume Log
 
 **Last Updated:** 2026-12-03  
-**Current Milestone:** Spine Complete (Commit 3 landed; Wave 1 engine sprints ready to launch)  
+**Current Milestone:** Wave 1 Core Engines + Licensing/Stripe Sandbox Billing Complete (**7/7 Independent Judges PASS**); Wave 2 (`ws/sync`, `ws/web`, `ws/server`) in flight  
 **Active Branch:** `main`  
 **Repo Path:** `/home/adam/switchboard/streams/s8pqmp/repos/bifolio`
 
@@ -9,45 +9,46 @@
 
 ## Current State
 
-- **Commit 1 (`e2a5b8a`, `docs/PICK.md`):** Landed — records full 8-cluster Google Ads Keyword Planner study (GBP), incumbent pricing with official URLs, free-tool comparison, 6 independent local headless judges + real public corpora, estate duplicate check, domain availability, self-serve pricing, and zero-regulatory-claims policy.
-- **Commit 2 (`b78fe5a`, Charter & Frozen Contracts):** Landed — establishes `docs/CHARTER.md`, `docs/WORKSTREAMS.md`, `docs/STATUS.md`, `.gitignore`, 11-crate workspace `Cargo.toml` + `Cargo.lock`, and frozen `crates/bifolio-core` contracts (2,093 lines across 10 modules).
-- **Commit 3 (The Spine — Walking Skeleton, CI, External Judges & Baseline Scoreboard):** Landed:
-  - `.github/workflows/ci.yml` (Linux/macOS/Windows `fmt`/`clippy`/`test` + Linux `wasm32-unknown-unknown`) and `.github/workflows/release.yml` (cross-platform `bifolio` release binaries).
-  - `docs/CLI_CONTRACT.md` freezing all 16 `bifolio` CLI subcommands, exit codes, and `--json` schemas.
-  - Walking skeleton implementations across `bifolio-format`, `bifolio-srx`, `bifolio-icu`, `bifolio-tm`, `bifolio-lqa`, `bifolio-sync`, `bifolio-licence`, and `bifolio-cli` passing `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `wasm32-unknown-unknown`.
-  - Complete `bench/` independent judge rig (`fetch_corpus.sh`, `gen_lqa_corpus.py`, 7 headless judges, `scoreboard`) + verified public corpora under gitignored `bench/corpus/` (3,053 Mozilla `.ftl`, 226 GNOME/Git `.po`, 127 Android `strings.xml`, 211 OASIS XLIFF2 `.xlf`, 105 Fluent fixture `.ftl`, 8 OPUS TMX files / 2,068,014 TUs).
+- **Foundation & Spine (Commits 1–3):** `e2a5b8a` (`docs/PICK.md`), `b78fe5a` (`docs/CHARTER.md`, frozen `crates/bifolio-core`, 11-crate workspace), `76925e7` (walking skeleton, `.github/workflows/{ci,release}.yml`, `docs/CLI_CONTRACT.md`, 7-judge `bench/` suite, baseline `docs/SCOREBOARD.md`).
+- **Wave 1 Core Engines Merged & Independently Verified PASS on `main`:**
+  - `ws/icu` (`b034efd`): 7,089 lines — **100.0%** CLDR 49 (12,280/12,280), **100.0%** FormatJS (545/545), **100.0%** Placeholders (407/407), **100.0%** Fluent 1.0 fixtures (98/98).
+  - `ws/lqa` (`db5e177`): 5,116 lines — 44 rules across 7 categories; **100.0%** Precision, **100.0%** Recall, **100.0%** Critical Recall (1,322/1,322 cases), SARIF 2.1.0 valid.
+  - `ws/srx` (`3e0e7d6`): 4,020 lines — SRX 2.0 XSD valid, **99.903%** Boundary F1 across 2,574 multilingual paragraphs, **28.75x** faster than Okapi.
+  - `ws/tm` (`9af3b6e`): 4,320 lines — TMX 1.4b DTD valid, **99.54%** Recall@5 vs exact brute-force oracle, **r=0.9991**, **4,863.9 qps** on 105,000 OPUS TUs.
+  - `ws/format` (`1da6cb5`) + E2E/perf polish (`6f476db`): 9,326 lines — **100.0%** across all 7 format conformance & round-trip metrics (OASIS XLIFF2 51/51 valid + 157/157 invalid rejected, XSD 8/8, PO 226/226 `msgfmt`, FTL 400/400, Android XML 127/127, TMX DTD valid) + **100.0%** E2E external validation (26/26) at **5.34x** Okapi `tikal` speed.
+- **Wave 2 Licensing & Stripe Sandbox Billing Merged & Verified PASS on `main`:**
+  - `ws/licence`: `crates/bifolio-licence/` (14/14 Rust tests) + `worker/` (5/5 Node tests, live-key guard, HMAC-SHA256 webhook verification, idempotency, resend) + live ALGD Tests Stripe sandbox (`acct_1UKdiKRCupACf0ZE`) 4242 checkout -> 5 HTTP 200 webhooks -> Ed25519 key verified by real `bifolio` CLI -> Pro-to-Team upgrade & cancel/revoke lifecycle (`judge_sync_licence.py --full`: **100% PASS**).
+- **In Flight (Wave 2 Parallel Worktrees):**
+  - `ws/sync` (`crates/bifolio-sync/`): Git bilingual diff/3-way merge, bilingual review pack, Gale-Church aligner, Trados/memoQ/Lokalise/Crowdin migration, `bifolio.toml` planner.
+  - `ws/web` (`crates/bifolio-wasm/`, `web/`): Compiled WASM engine, editorial product site + interactive WASM Browser Studio + Playwright desktop/380px verification.
+  - `ws/server` (`crates/bifolio-server/`, `plugins/`): Multi-tenant Axum + SQLite TMS server + GitHub Action + VS Code extension.
 
 ---
 
-## Baseline Walking-Skeleton Scoreboard (`--fast`, `target/release/bifolio`)
+## Verified Full-Corpus Scoreboard Summary (All 7/7 Judges PASS on `main`)
 
-| Component | Judge | Charter Target | Baseline Score | Status |
+| Component | Judge | Charter Target | Verified `--full` Score | Status |
 |---|---|---|---|---|
-| **bifolio-format** | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/msgfmt/FTL/Android/TMX 100% | XLIFF2 100.0%/1.67%, XSD 100.0%, PO 5.0%, FTL 100.0%, XML 13.33%, TMX 0.0% | **FAIL** |
-| **bifolio-srx** | `bench/judge_srx.py` | SRX XSD valid, Boundary F1 >=99% vs Okapi, >=5.0x speed | XSD=OK, F1 97.69%, 133.84x Okapi | **FAIL** |
-| **bifolio-icu** | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent fixtures >=99% | CLDR49 82.166%, FormatJS 91.941%, Fluent 37.76% | **FAIL** |
-| **bifolio-tm** | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps (100k+ TUs) | DTD=OK, R@5 44.83%, r=0.5302, 91.8 qps | **FAIL** |
-| **bifolio-lqa** | `bench/judge_lqa.py` | Prec >=98%, Rec >=98%, Critical Rec 100%, SARIF 2.1.0 valid | P 93.24%, R 54.44%, CritR 69.84%, SARIF=OK | **FAIL** |
-| **bifolio-sync/licence** | `bench/judge_sync_licence.py` | Ed25519 crypto/tamper 100%, SDL/MQXLIFF 100%, Stripe sandbox E2E | Crypto 100.0%, Mig 100.0%, Stripe=PENDING | **FAIL** |
-| **bifolio-e2e** | `bench/judge_e2e.py` | External validators 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 81.82%, SARIF=OK, 13.63x tikal | **FAIL** |
+| **bifolio-format** | `bench/judge_format.py` | XLIFF2 >=99%/100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0%/100.0%, XSD 100.0%, PO 100.0%, FTL 100.0%, XML 100.0%, TMX 100.0% | **PASS** |
+| **bifolio-srx** | `bench/judge_srx.py` | SRX XSD valid, F1 >=99%, >=5.0x Okapi | XSD=OK, F1 99.903%, 28.75x Okapi | **PASS** |
+| **bifolio-icu** | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | CLDR49 100.0%, FormatJS 100.0%, Fluent 100.0% | **PASS** |
+| **bifolio-tm** | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps | DTD=OK, R@5 99.54%, r=0.9991, 4,863.9 qps | **PASS** |
+| **bifolio-lqa** | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF valid | P 100.0%, R 100.0%, CritR 100.0%, SARIF=OK | **PASS** |
+| **bifolio-sync/licence** | `bench/judge_sync_licence.py` | Ed25519 100%, SDL/MQXLIFF 100%, Stripe E2E | Crypto 100.0% (8/8), Mig 100.0% (2/2), Stripe=OK | **PASS** |
+| **bifolio-e2e** | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26), SARIF=OK, 5.34x tikal | **PASS** |
 
 ---
 
 ## Next 3 Actions
 
-1. **Launch parallel Wave 1 Core Engine sprints (`WS-2` through `WS-6`):**
-   - `WS-2` (`bifolio-format`): full OASIS XLIFF 2.1 validation (reject 100% invalid), lossless PO/Android XML/TMX/TBX/Fluent/JSON codecs.
-   - `WS-3` (`bifolio-srx` & `bifolio-icu`): full LISA SRX 2.0 Okapi-compatible rules (`F1 >= 99%`), full CLDR 49 plural/ordinal rules (`100%`), full ICU MF 1 & 2 parser (`>= 99.5%` FormatJS), and full Fluent parser (`>= 99%` fixtures).
-   - `WS-4` (`bifolio-tm`): SQLite + trigram/token inverted candidate index with Trados/Okapi fuzzy scoring (`Recall@5 >= 99%`, `>= 2,000 qps` on 100k+ OPUS TUs).
-   - `WS-5` (`bifolio-lqa`): full 35+ deterministic LQA rules across all 7 categories (`Prec >= 98%`, `Rec >= 98%`, `CritR 100%`).
-   - `WS-6` (`bifolio-sync`, `bifolio-licence`, `worker/`): SDLXLIFF/MQXLIFF/Crowdin/Lokalise migration + Stripe sandbox 4242 checkout-to-CLI activation E2E proof.
-2. **Drive every judge in `bench/scoreboard --full` to PASS** and record updated scores in `docs/SCOREBOARD.md`.
-3. **Ship M1 surfaces (`WS-7` & `WS-8`):** full `bifolio-wasm` browser bindings, product landing/pricing + WASM Studio (`web/`), and Playwright desktop/380px verification.
+1. Integrate `ws/sync`, `ws/web`, and `ws/server` into `main` with independent verification (`cargo test`, `clippy`, `fmt`, `wasm32`, Node/Vite build, Playwright desktop+380px screenshots, cross-tenant security tests).
+2. Run final full-corpus `bench/scoreboard --full` and `cargo-fuzz` hardening pass across parsers (`WS-9`).
+3. Prepare final M3 release artifacts and batched operator approval packet.
 
 ---
 
 ## Operator Approvals Owed (Batched — Do Not Execute Before Approval)
 
 1. **Domain Purchase:** Register `bifolio.io` (or `getbifolio.com` / `bifolio.tools`) — RDAP/whois confirmed unregistered; `bifolio.dev/.com/.app` are taken.
-2. **Live Stripe Objects & Cutover:** After proving end-to-end checkout & licence issuance in ALGD Stripe sandbox (`4242` card), approve creation of live Stripe products/prices/payment links (£290/yr Pro, £990/yr Team, £3,900/yr Site) and webhook endpoint.
+2. **Live Stripe Objects & Cutover:** Sandbox 4242 E2E proved on `acct_1UKdiKRCupACf0ZE`; approve live Stripe products/prices/payment links (£290/yr Pro, £990/yr Team, £3,900/yr Site) and live webhook endpoint.
 3. **Public Hosting / Registry Publish:** Approve Cloudflare Pages/Worker production deploy, GitHub repo visibility (`Huckcity/bifolio`), and crates.io/npm package publishing if desired.

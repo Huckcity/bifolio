@@ -141,6 +141,7 @@ dependencies = [
  "bifolio-core",
  "chrono",
  "ed25519-dalek",
+ "serde",
  "serde_json",
 ]
 
