@@ -10,6 +10,9 @@ rust-version.workspace = true
 
 [dependencies]
 bifolio-core = { workspace = true }
+quick-xml = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true
