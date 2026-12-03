@@ -2,7 +2,7 @@
 
 Every core engine in Bifolio is gated by an independent local headless judge in `bench/`. Each judge invokes the compiled `bifolio` binary as a black box and grades its outputs against external validators, public schemas, reference parsers, and real open-source localization corpora.
 
-All results below were recorded on commit `41e7db2` (`bifolio 0.1.0`, `2026-12-03T13:20:55Z`, `--full` mode, total runtime `204.04s`, **7/7 PASS**).
+All results below were recorded on commit `a4840a0` (`bifolio 0.1.0`, `2026-12-03T13:44:08Z`, `--full` mode, total runtime `202.77s`, **7/7 PASS**).
 
 ---
 
@@ -44,17 +44,17 @@ python3 bench/judge_e2e.py --full --bin target/release/bifolio
 
 ---
 
-## Summary Table (`41e7db2`, `--full`)
+## Summary Table (`a4840a0`, `--full`)
 
-| # | Component | Judge Script | Charter Target | Verified Result (`41e7db2`) | Elapsed | Status |
+| # | Component | Judge Script | Charter Target | Verified Result (`a4840a0`) | Elapsed | Status |
 |---|---|---|---|---|---:|---|
-| 1 | `bifolio-format` | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0%/100.0%, XSD 100.0%, PO 100.0%, FTL 100.0%, XML 100.0%, TMX 100.0% | 159.3s | **PASS** |
-| 2 | `bifolio-srx` | `bench/judge_srx.py` | SRX XSD valid, F1 >=99% vs Okapi, >=5.0x speed | XSD=OK, F1 99.903%, 27.26x Okapi | 3.2s | **PASS** |
+| 1 | `bifolio-format` | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0%/100.0%, XSD 100.0%, PO 100.0%, FTL 100.0%, XML 100.0%, TMX 100.0% | 157.7s | **PASS** |
+| 2 | `bifolio-srx` | `bench/judge_srx.py` | SRX XSD valid, F1 >=99% vs Okapi, >=5.0x speed | XSD=OK, F1 99.903%, 26.23x Okapi | 3.3s | **PASS** |
 | 3 | `bifolio-icu` | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | CLDR49 100.0%, FormatJS 100.0%, Fluent 100.0% | 0.4s | **PASS** |
-| 4 | `bifolio-tm` | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps | DTD=OK, R@5 99.54%, r=0.9991, 4,975.2 qps | 36.5s | **PASS** |
+| 4 | `bifolio-tm` | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps | DTD=OK, R@5 99.54%, r=0.9991, 4,935.1 qps | 36.6s | **PASS** |
 | 5 | `bifolio-lqa` | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF 2.1.0 valid | P 100.0%, R 100.0%, CritR 100.0%, SARIF=OK | 0.2s | **PASS** |
 | 6 | `bifolio-sync/licence` | `bench/judge_sync_licence.py` | Ed25519 100%, SDL/MQXLIFF 100%, Stripe E2E | Crypto 100.0% (8/8), Mig 100.0% (2/2), Stripe=OK | 0.2s | **PASS** |
-| 7 | `bifolio-e2e` | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26), SARIF=OK, 5.29x tikal | 4.0s | **PASS** |
+| 7 | `bifolio-e2e` | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26), SARIF=OK, 5.61x tikal | 4.1s | **PASS** |
 
 ---
 
@@ -195,8 +195,18 @@ python3 bench/judge_e2e.py --full --bin target/release/bifolio
   - `xmllint --nonet --noout --schema xliff_core_2.0.xsd` for every reconstructed `.xlf` file
   - OASIS SARIF 2.1.0 structural validator for the pipeline SARIF report
   - Okapi Framework `1.48.0` `tikal.sh -x` throughput comparison on identical Git GNU Gettext `.po` files
-- **Verified `--full` results (`41e7db2`, `3.95s`):**
-  - Mixed-format `bifolio pipeline` run: `26` files processed, `12,992` total segments, `9,314` TM units loaded, `193` segments safely pre-translated, `8,402` LQA findings emitted into SARIF, pipeline elapsed `608.50 ms`
+- **Verified `--full` results (`a4840a0`, `4.11s`):**
+  - Mixed-format `bifolio pipeline` run: `26` files processed, `12,992` total segments, `9,314` TM units loaded, `193` segments safely pre-translated, `8,402` LQA findings emitted into SARIF
   - External validation on every reconstructed output file: **100.0%** (`26/26`, target `100.0%`)
   - Pipeline SARIF 2.1.0 report validity: **PASS** (0 errors)
-  - Extraction throughput vs Okapi `tikal.sh -x` on `16` Git `.po` files (`11,509.8 KiB` total): **5.29x faster** (`367.7 ms` Bifolio vs `1,946.6 ms` Okapi `tikal`, target `>= 5.0x`)
+  - Extraction throughput vs Okapi `tikal.sh -x` on `16` Git `.po` files (`11,509.8 KiB` total): **5.61x faster** (target `>= 5.0x`)
+
+---
+
+## 8. Parser Fuzzing Campaign (`fuzz/`)
+
+- **Suite:** 8 standalone `libfuzzer-sys` targets under `fuzz/fuzz_targets/` (`fuzz_xliff2`, `fuzz_po`, `fuzz_android_xml`, `fuzz_tmx_tbx`, `fuzz_icu_mf1_mf2`, `fuzz_fluent`, `fuzz_srx`, `fuzz_sdl_mqxliff`).
+- **Measured campaign (`a4840a0`, 90s per target, `-timeout=15`, `-rss_limit_mb=2048`):**
+  - **3,636,679** clean post-fix executions across all 8 parsers (728 CPU-s): **0 crashes, 0 OOMs, 0 timeouts**.
+  - **3 real parser bugs caught & fixed:** (1) `crates/bifolio-format/src/android.rs` double UTF-8 BOM slice panic (`68f1da9`), (2) `crates/bifolio-icu/src/fluent.rs` multibyte UTF-8 `\u`/`\U` escape slice panic (`4ddb416`), (3) `crates/bifolio-icu/src/cldr/mod.rs` unbounded exponent OOM/CPU DoS (`4ddb416`).
+  - Full per-target coverage, execution counts, and 1-hour pre-GA reproduction commands are documented in [fuzz/README.md](../fuzz/README.md).

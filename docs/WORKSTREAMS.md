@@ -13,7 +13,7 @@ Strict directory ownership prevents merge collisions across parallel agents. Eac
 | **WS-6: Sync, Migration & Licence + Billing Worker** | `licence-billing`, `sync-eng` | `crates/bifolio-licence/**`, `worker/**`, `crates/bifolio-sync/**` | M1 → M2 | Done (PASS: 100% Crypto/Mig + Stripe Sandbox E2E; 38/38 sync tests) |
 | **WS-7: CLI, WASM Bridge & Web Studio** | `architect`, `web-studio` | `crates/bifolio-cli/**`, `crates/bifolio-wasm/**`, `web/**` | M1 | Done (PASS: WASM rebuilt on full engines, Vite build + 7/7 Playwright routes) |
 | **WS-8: TMS Server & Ecosystem Plugins** | `tms-server` | `crates/bifolio-server/**`, `plugins/**` | M2 | Done (PASS: 37/37 security/isolation tests, GH Action + VS Code ext) |
-| **WS-9: Verification, Fuzzing & Release QA** | `verifier` | `fuzz/**`, `docs/SCOREBOARD.md`, read-only audit across workspace | M3 | Ready |
+| **WS-9: Verification, Fuzzing & Release QA** | `fuzzer`, `docs-release`, `architect` | `fuzz/**`, `docs/SCOREBOARD.md`, `README.md`, `LICENSE*`, `docs/{MANUAL,MIGRATION,BENCHMARKS,LAUNCH_DRAFTS}.md` | M3 | Done (8/8 Fuzz 3.64M execs / 0 crashes; 7/7 Full Scoreboard PASS) |
 
 ## Parallel Cargo Build Rules
 

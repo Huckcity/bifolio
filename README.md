@@ -6,19 +6,21 @@ All core engines are verified locally and headlessly against public specificatio
 
 ---
 
-## Verified Full-Corpus Scoreboard (`41e7db2`)
+## Verified Full-Corpus Scoreboard (`a4840a0`)
 
-Measured on commit `41e7db2` (`bifolio 0.1.0`, `2026-12-03T13:20:55Z`, `--full` mode, total runtime `204.04s`, **7/7 PASS**). Workspace gates on the same revision: `cargo fmt --all -- --check` PASS, `cargo clippy --workspace --all-targets -- -D warnings` PASS (0 warnings), `cargo test --workspace` 137/137 PASS, `node --test worker/test/worker.test.ts` 5/5 PASS, `web` TypeScript + Vite build PASS.
+Measured on commit `a4840a0` (`bifolio 0.1.0`, `2026-12-03T13:44:08Z`, `--full` mode, total runtime `202.77s`, **7/7 PASS**). Workspace gates on the same revision: `cargo fmt --all -- --check` PASS, `cargo clippy --workspace --all-targets -- -D warnings` PASS (0 warnings), `cargo test --workspace` **139/139 PASS**, `node --test worker/test/worker.test.ts` **5/5 PASS**, rebuilt `bifolio-wasm` + `web` TypeScript/Vite build PASS.
 
-| Component | Independent Judge | Charter Target | Verified `--full` Score (`41e7db2`) | Elapsed | Status |
+| Component | Independent Judge | Charter Target | Verified `--full` Score (`a4840a0`) | Elapsed | Status |
 |---|---|---|---|---:|---|
-| **bifolio-format** | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0% (51/51) / 100.0% (157/157), XSD 100.0% (8/8), PO 100.0% (226/226), FTL 100.0% (400/400), XML 100.0% (127/127), TMX 100.0% (1,500 TUs) | 159.3s | **PASS** |
-| **bifolio-srx** | `bench/judge_srx.py` | SRX XSD valid, F1 >=99% vs Okapi, >=5.0x speed | XSD=OK, F1 99.903% (P 100.0%, R 99.806% across 2,574 paragraphs), 27.26x Okapi | 3.2s | **PASS** |
+| **bifolio-format** | `bench/judge_format.py` | XLIFF2 valid >=99%, invalid 100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0% (51/51) / 100.0% (157/157), XSD 100.0% (8/8), PO 100.0% (226/226), FTL 100.0% (400/400), XML 100.0% (127/127), TMX 100.0% (1,500 TUs) | 157.7s | **PASS** |
+| **bifolio-srx** | `bench/judge_srx.py` | SRX XSD valid, F1 >=99% vs Okapi, >=5.0x speed | XSD=OK, F1 99.903% (P 100.0%, R 99.806% across 2,574 paragraphs), 26.23x Okapi | 3.3s | **PASS** |
 | **bifolio-icu** | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | CLDR49 100.0% (12,280/12,280 vectors), FormatJS 100.0% (545/545), Fluent 100.0% (98/98) | 0.4s | **PASS** |
-| **bifolio-tm** | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps (100k+ TUs) | DTD=OK, R@5 99.54% (216/217), Pearson r=0.9991, 4,975.2 qps (105,000 OPUS TUs) | 36.5s | **PASS** |
+| **bifolio-tm** | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps (100k+ TUs) | DTD=OK, R@5 99.54% (216/217), Pearson r=0.9991, 4,935.1 qps (105,000 OPUS TUs) | 36.6s | **PASS** |
 | **bifolio-lqa** | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF 2.1.0 valid | P 100.0%, R 100.0%, CritR 100.0% (315/315), SARIF=OK (1,322 cases) | 0.2s | **PASS** |
 | **bifolio-sync/licence** | `bench/judge_sync_licence.py` | Ed25519 100%, SDL/MQXLIFF 100%, Stripe sandbox E2E | Crypto 100.0% (8/8), Mig 100.0% (2/2), Stripe=OK (ALGD Tests sandbox) | 0.2s | **PASS** |
-| **bifolio-e2e** | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26 files, 12,992 segments), SARIF=OK, 5.29x tikal | 4.0s | **PASS** |
+| **bifolio-e2e** | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26 files, 12,992 segments), SARIF=OK, 5.61x tikal | 4.1s | **PASS** |
+
+**Parser Fuzzing (`fuzz/`):** 8 libFuzzer targets (`fuzz_xliff2`, `fuzz_po`, `fuzz_android_xml`, `fuzz_tmx_tbx`, `fuzz_icu_mf1_mf2`, `fuzz_fluent`, `fuzz_srx`, `fuzz_sdl_mqxliff`) completed **3,636,679 clean post-fix executions** (90s per target, 0 crashes, 0 OOMs, 0 timeouts). Three real parser defects caught during the initial campaign (`android.rs` double-BOM slice panic fixed in `68f1da9`, `fluent.rs` multibyte UTF-8 unicode escape slice panic and `cldr/mod.rs` unbounded exponent OOM DoS fixed in `4ddb416`) have permanent unit regression tests. See [fuzz/README.md](./fuzz/README.md).
 
 See [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) for oracle versions, corpus licenses, and full reproduction commands, and [docs/SCOREBOARD.md](./docs/SCOREBOARD.md) for the automated run history.
 
@@ -192,4 +194,4 @@ The following items are not yet live or remain scheduled ahead of general availa
 2. **Live Stripe billing cutover:** Checkout, webhook fulfillment, Ed25519 key issuance, upgrade, and revocation have been verified end-to-end against the ALGD Tests Stripe sandbox (`acct_1UKdiKRCupACf0ZE`) using test card `4242`. Live Stripe products, prices, payment links, and webhook endpoints await operator approval; the server and worker refuse live Stripe keys unless `ALLOW_LIVE_STRIPE=1` is explicitly set.
 3. **Native binary code signing:** Release workflows build unsigned binaries for Linux, macOS, and Windows; Apple Developer notarization and Windows Authenticode / Azure Trusted Signing certificates are not yet provisioned.
 4. **M3 Tauri desktop shell:** Bifolio currently ships as a native CLI, browser WASM studio, and self-hosted Web CAT/TMS server. A packaged Tauri desktop shell is deferred to a later release.
-5. **Continuous parser fuzzing:** Each parser requires a completed 1-hour continuous `cargo-fuzz` campaign before GA sign-off.
+5. **Continuous pre-GA parser fuzzing:** An 8-target libFuzzer campaign (90s/target, 3,636,679 clean post-fix executions, 0 crashes/OOMs) is complete; extended 1-hour continuous runs per parser are scheduled before GA sign-off.
