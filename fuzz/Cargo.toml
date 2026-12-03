@@ -1,0 +1,77 @@
+[package]
+name = "bifolio-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Standalone Cargo workspace so fuzzing never modifies the parent workspace Cargo.toml.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+bifolio-core = { path = "../crates/bifolio-core" }
+bifolio-format = { path = "../crates/bifolio-format" }
+bifolio-icu = { path = "../crates/bifolio-icu" }
+bifolio-srx = { path = "../crates/bifolio-srx" }
+bifolio-sync = { path = "../crates/bifolio-sync" }
+bifolio-tm = { path = "../crates/bifolio-tm" }
+bifolio-lqa = { path = "../crates/bifolio-lqa" }
+
+[[bin]]
+name = "fuzz_xliff2"
+path = "fuzz_targets/fuzz_xliff2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_po"
+path = "fuzz_targets/fuzz_po.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_android_xml"
+path = "fuzz_targets/fuzz_android_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_tmx_tbx"
+path = "fuzz_targets/fuzz_tmx_tbx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_icu_mf1_mf2"
+path = "fuzz_targets/fuzz_icu_mf1_mf2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_fluent"
+path = "fuzz_targets/fuzz_fluent.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_srx"
+path = "fuzz_targets/fuzz_srx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_sdl_mqxliff"
+path = "fuzz_targets/fuzz_sdl_mqxliff.rs"
+test = false
+doc = false
+bench = false
