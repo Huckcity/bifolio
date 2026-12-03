@@ -1,0 +1,917 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<srx version="2.0" xmlns="http://www.lisa.org/srx20">
+  <header segmentsubflows="yes" cascade="yes">
+    <formathandle type="start" include="no"/>
+    <formathandle type="end" include="yes"/>
+    <formathandle type="isolated" include="no"/>
+  </header>
+  <body>
+    <languagerules>
+      <languagerule languagerulename="English">
+        <rule break="no">
+          <beforebreak>\b(?:St|Gen|Hon|Dr|Mr|Ms|Mrs|Col|Maj|Brig|Sgt|Capt|Cmnd|Sen|Rev|Rep|Revd|Pr|Pres|Ibid|comp)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>^\s*[0-9]+\.</beforebreak>
+          <afterbreak>\s\p{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>^\s*[a-zA-Z]\.</beforebreak>
+          <afterbreak>\s\p{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[0-9]+\.[0-9]+\.</beforebreak>
+          <afterbreak>[0-9]+\s+\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[0-9]+\.[0-9]+\.[0-9]+</beforebreak>
+          <afterbreak>\s+\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>^[ivxIVX]+\s*\.</beforebreak>
+          <afterbreak>\s*[\p{Pi}\p{Ps}"'\(\[\{]*\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[.!?]</beforebreak>
+          <afterbreak>\s+(A|At|Being|Did|For|He|How|However|I|In|It|Millions|More|Not|She|That|The|There|They|We|What|When|Where|Who|Why)\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?i:abs|abstr|add|app|appr|approx|apr|atm|aug|ave|bill|blvd|bn|bull|ca|calc|capt|cdn|cert|cf|ch|chap|circ|co|coeff|col|com|conc|cond|corp|ct|d|dec|deriv|dia|diam|din|dir|div|docs|dott|dr|eg|esp|est|estim|etc|exc|excl|ext|feb|fed|fig|figs|fri|govt|hwy|ie|inc|incl|ind|ing|int|jan|jr|jul|jun|ln|lt|ltd|maj|mar|max|md|messrs|mfg|mgr|mill|misc|mm|mon|mr|mrs|ms|mt|neg|no|nos|nov|obj|oct|pag|par|para|pl|pos|pp|prep|prof|pte|pvt|rd|rec|ref|reg|res|resp|rev|sat|sep|sept|sgt|sp|spp|sq|st|sta|sun|suppl|tel|temp|thu|thur|thurs|tpke|tue|tues|univ|util|viz|vol|vs|wed)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b[Dd][Oo][Cc]\.[Cc][Oo][Mm]\.|\b[Ee]\.[Gg]\.|\b[Ii]\.[Ee]\.|\b[Nn]°\.|\b[Oo]\.[Jj]\.|\b[Pp][Hh]\.[Dd]\.|\b[Uu]\.[Kk]\.|\b[Uu]\.[Ss]\.|\b\p{Lu}\p{L}+,?\s\p{Lu}\.|\b(Inc|Ltd|Corp|DC|US|lds|[Pp]\.?[Mm]\.?|[Aa]\.?[Mm]\.?|[Nn]o|pp|p|[Ff]igs?|[Dd]ept|[Gg]ovt|[Ii]bid|comp|[Bb]ros|Dist|Co|Ph\.?D|et\b\s\bal|etc)\.|\b(i\.?e|e\.?g|c\.?f|max|p|min|sel|ed|www|comp|[Vv]ols?|[Vv]s|[Vv]iz|[Aa]pprox|[Ii]ncl|est|B\.[SA]|SEC)\.[,;:]?)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>Yahoo\!</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Hh]on|[Dd]r|[Mm]r|[Mm]s|[Mm]rs|[Ss]t|[Gg]en|[Cc]ol|[Mm]aj|[Bb]rig|[Ss]gt|[Cc]apt|[Cc]mnd|[Ll]t|[Ss]en|[Rr]ev|[Rr]ep|[Rr]evd|[Pp]r|[Bb]ro?|[Pp]res|[Pp]rof|[Jj][Ss]|[Jj][Rr]|[Ss][Rr])\.</beforebreak>
+          <afterbreak>[,|:]?\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ss]un|[Mm]on|[Tt]ue|[Tt]ues|[Ww]ed|[Ww]eds|[Tt]hu|[Tt]hur|[Tt]hurs|[Ff]ri|[Ss]at)\.</beforebreak>
+          <afterbreak>\s\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Jj]an|[Ff]eb|[Mm]ar|[Aa]pr|[Jj]un|[Jj]ul|[Aa]ug|[Ss]ep|[Ss]ept|[Oo]ct|[Nn]ov|[Dd]ec)\.</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Gg]en|[Ee]x|[Ll]ev|[Nn]um|[Dd]eut|[Jj]osh|[Jj]udg|[Nn]eh|[Ee]sth|[Pp]s|[Pp]rov|[Ee]ccl|[Ii]sa|[Jj]er|[Ll]am|[Ee]zek|[Dd]an|[Oo]bad|[Hh]ab|[Zz]eph|[Hh]ag|[Zz]ech|[Mm]al|[Mm]att|[Rr]om|[Cc]or|[Gg]al|[Ee]ph|[Pp]hilip|[Cc]ol|[Tt]hes|[Tt]im|[Pp]hilem|[Hh]eb|[Pp]et|[Jj]n|[Rr]ev|[Nn]e|[Hh]el|[Mm]orm|[Mm]oro|[Aa]br|[Ss]am|[Kk]gs|[Cc]hr)\.</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\p{Lu}\.</beforebreak>
+          <afterbreak>\s\p{Lu}\.\s[\p{Lu}$]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\p{Lu}\.\s\p{Lu}\.</beforebreak>
+          <afterbreak>\s\p{Lu}\p{L}+</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\p{Lu}\.</beforebreak>
+          <afterbreak>\s\p{Lu}\p{L}+\s\p{Lu}\p{L}+</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([UuSs]\.)</beforebreak>
+          <afterbreak>\s[KkSsAa]\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Uu]\.?\s*[Kk]|[Uu]\.?\s*[Ss]\.?\s*[Aa]?)\.</beforebreak>
+          <afterbreak>\s[^\p{Lu}|\p{Pi}|\p{Ps}|"]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>([A-Z]\.){2,}</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>([0-9]+\.[0-9]+|[0-9]+\.[0-9]*|[0-9]*\.[0-9]+)</beforebreak>
+          <afterbreak>\s[^\p{Ps}\p{Pi}"'\(\[\{\p{Lu}]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[0-9]+\.[0-9]+\.</beforebreak>
+          <afterbreak>[0-9]+\s+\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[0-9a-z]{1,3}\.?\)</beforebreak>
+          <afterbreak>\s+</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[0-9]+\.[0-9]+\.[0-9]+</beforebreak>
+          <afterbreak>\s+\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>^[ivxIVX]+\s*\.</beforebreak>
+          <afterbreak>\s*[\p{Pi}\p{Ps}"'\(\[\{]*\p{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[AaBb]\.</beforebreak>
+          <afterbreak>\s[CcDd]\.</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="German">
+        <rule break="no">
+          <beforebreak>(?:\b(Betr|d\.\s?h|u\.\szw|ca|einschl|inkl|i\. Allg|i\.\sd\.\sR|urspr|vgl|bspw|bzw|Abb|Nrn?|Bde?|V|S|z\.[BT]|z\.Zt|s\.u|[Gg]eb)\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(Hr|Fr|Präs|Prof|Br|Schw)\.</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(So|Mo|Di|Mi|Do|Fr|Sa)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(Jan|Febr?|Mrz|Apr|Jun|Jul|Aug|Sept?|Okt|Nov|Dez)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[NnVv]\.</beforebreak>
+          <afterbreak>\s[Cc]hr\.</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\d+[a-z]\.</beforebreak>
+          <afterbreak>\p{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?i:ab|abb|abbl|abbr|abdr|abds|abest|abf|abfl|abfr|abg|abgedr|abgef|abgeg|abgeh|abgek|abger|abges|abgest|abh|abhn|abk|abl|abr|abs|abschn|abschr|abst|abstr|abt|abtlg|abzg|abzgl|accad|add|adj|adm|adr|adv|advs|agr|ak|akad|akz|alg|allg|allj|alph|alt|am|amer|amerik|amtl|amtsh|amtsspr|anal|anat|and|anerk|anf|anfgl|ang|angeb|angegl|angeh|angek|angekl|angem|angest|anh|ank|anl|anm|ann|anon|anorg|anschl|anschr|anspr|anst|anw|anz|ao|apart|apl|apr|arg|arith|arr|art|assist|astrol|astron|asym|asyn|asynchr|attr|aufb|auff|aufg|aufh|aufl|aufn|auftr|aufw|aug|ausb|ausf|ausg|ausgel|ausgen|ausgesch|ausgeschl|ausgl|aush|ausl|ausn|ausr|ausschl|ausw|autom|auton|aw|az|bakt|banw|baudir|bauf|bauges|bauj|bay|bbl|bd|bde|bdg|bdn|bds|bdtg|bearb|bed|begl|beil|beisp|beitr|bek|bem|beob|bespr|best|betr|beurl|bev|bew|bez|bezgl|bezw|bfg|bfgd|bgbl|bgl|bhm|bibl|bild|bildl|bio|biogr|biol|biolog|bisl|bisw|bj|bl|brit|bsd|bsds|bsp|bsph|bspr|bspw|buchh|buchst|bull|bz|bzgl|bzw|bürgerl|ca|can|cand|cf|char|chefred|chefsekr|chem|chir|chr|christl|chron|col|cont|cop|ct|dargel|dargest|darl|darst|dass|dat|dazw|dbd|def|dek|dem|demn|dep|dept|dergl|derj|derm|ders|desgl|deskr|dess|dest|det|dez|diagr|did|dienstl|dienstpfl|dies|diesbez|diesj|diess|diff|dipl|dir|diskr|diss|dist|div|dkl|dok|dokt|donnerst|dopp|dorth|dos|dr|drgl|dst|dstl|dupl|durchf|durchschn|dvo|dyn|dz|dzd|dzt|ea|eb|ed|eff|ehel|ehem|ehrw|eigent|eigentl|eigh|eind|einf|einfl|eingeg|eingez|einh|einl|einschl|einschr|einw|einwdfr|einz|einzelh|einzelpr|einzelz|ek|el|elektromagn|elektromech|emer|engl|entf|enth|entw|env|erbf|erdg|erg|erh|erkl|erkr|erl|erm|ern|erw|erz|etc|etg|etw|evt|evtl|ew|excl|exempl|exkl|expl|ext|exz|ez|eßl|fa|fak|fakt|fasz|fdg|fdl|febr|fem|fgr|fk|flugh|flugz|folg|fr|frdspr|freig|frl|frspr|frz|fürs|gde|geb|gebr|gegr|geh|geistl|gel|geleg|gem|gen|geogr|geol|gepr|ges|geschl|geschw|gespr|gestr|getr|gew|ggb|ggbfs|ggf|ggfs|ggr|ggs|gl|glt|gm|gmbh|grad|gramm|graph|grdg|grdl|gsch|gschr|gz|gzj|hab|habil|halbj|handl|hat|haupts|hbf|hbhf|hd|hdt|hins|hinw|hist|hochw|hoh|horiz|hpts|hr|hrg|hrn|hrsg|hrst|hzg|hzgt|höchstgeschw|ib|ibd|id|illustr|imper|in|inclcl|ind|indiv|inform|ing|inh|inkl|innerl|insb|insg|insges|instr|intern|inv|inwf|irreg|jahresber|jahrg|jahrh|jan|jg|jgd|jgdl|jh|jhdt|jhg|jhrg|jhtsd|jmd|jmdm|jmdn|jr|jub|jun|jur|kand|kap|kath|kaufm|kgl|kindl|klass|komf|konseq|konst|korr|kos|kot|krit|krk|krkhs|krs|krzf|krzfg|ktn|kto|kurzfr|landkr|landstr|landw|langfr|lat|lehrj|leit|lekt|lfd|lfg|lfgn|lgbl|lgfr|liter|ltd|lös|lösl|masch|max|maßg|maßgeb|mbh|mbl|mdl|mech|med|mehrj|mehrz|meldepfl|mgl|mi|mia|mill|min|mind|minderj|minderw|mindj|mio|mitbest|mitbew|mj|mme|mod|mrd|mrz|mtl|mz|mögl|nachf|nachfr|nachm|nat|nb|ndl|nfg|nmtl|no|norm|notf|nov|nr|nrn|num|näml|nördl|oberfl|oberh|obh|obl|obligat|off|okt|okön|org|orig|orth|oz|par|pers|pfg|phil|phys|pkt|pkte|pl|pos|priv|probl|prof|progr|prop|päd|quadr|qual|quant|randnr|rd|rdn|rdnr|rdt|regelm|rel|rep|resp|restl|rev|rn|rs|rz|rückw|rückz|sekr|sen|sg|sing|slg|sog|sp|span|spez|sr|staatl|ste|stellv|stf|stk|stv|subj|sym|syn|synchr|südl|tats|tausendmio|tbl|tech|techn|teiln|teilw|tel|temp|tsd|tw|typ|umst|unb|unbek|unbest|unbez|unerl|ung|ungebr|ungestr|ungl|univ|unverbr|unverh|unverk|unw|urspr|us|var|ver|verb|verbr|verf|verg|vergl|verk|verpfl|vers|vertrl|verw|vgl|vj|vok|vollz|vorf|vorh|vorm|vorw|vpfl|vs|wbl|wdh|wdhlg|wilh|willk|wirtsch|wiss|wtl|zahlr|zeitl|zeitw|zentr|zfr|ziff|zit|ziv|zst|zt|ztg|ztl|zugel|zugl|zuk|zul|zyl|zzgl|üb|ält|ärztl|öff|örtl)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?:Mr|Mrs|No|pp|St|no|Sr|Jr|Bros|etc|vs|esp|Fig|fig|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Okt|Nov|Dec|PhD|al|cf|Inc|Ms|Gen|Sen|Prof|Corp|Co|Ltd|versch|d|Übers|usw|bzw|Abh|Abk|Abt|ahd|Akk|allg|alltagsspr|altdt|alttest|amerikan|Anh|Ank|Anm|Art|Az|Bat|bayr|Bd|Bde|Bed|Bem|bes|bez|Bez|Bhf|bspw|btto|bw|cts|ct|Ca|ca|chem|chin|Chr|cresc|dat|Dat|desgl|ders|dgl|Di|Dipl|Dir|Do|Doz|Dr|dt|ebd|Ed|eigtl|engl|Erg|etw|ev|evtl|Evtl|exkl|Expl|Exz|ff|Fa|fachspr|fam|fem|Fem|Fr|fr|franz|frz|frdl|Frl|Fut|Gd|geb|gebr|Gebr|geh|geleg|gen|germ|gesch|ges|get|ggf|Ggs|ggT|griech|hebr|hg|hl|Hrsg|Hg|hist|hochd|hochspr|Hptst|Hr|Allg|ill|inkl|incl|Ind|Inf|Ing|ital|Tr|Jb|Jg|Jh|Jhd|jmd|jmdm|jmdn|jmds|jur|Kap|kart|kath|kfm|kaufm|Kfm|kgl|Kl|Konj|Krs|Kr|Kto|lat|lfd|Lit|lt|Lz|Mask|mask|Mrd|mdal|med|phil|met|mhd|Mi|Mio|min|Mo|mod|nachm|nördlBr|neutr|Nhd|Nom|Nr|Nrn|Num|Obj|od|offz|Part|Perf|Pers|Pfd|Pl|Plur|pl|Plusq|Pos|Präp|Präs|Prät|Prov|rd|reg|resp|Rhld|rit|Sa|südl|Br|sel|sen|Sing|sign|So|sog|Sp|Std|stacc|Str|stud|Subst|sva|svw|sZ|Tel|Temp|trans|Tsd|übertr|übl|ugs|univ|urspr|vgl|Vol|vorm|Vp|Vs|wg|Hd|Ztr|zus|Zus|zzt|zz|zzgl|Zz|Zt|Min|bzgl|bezügl|Frhr|ggfs|insb)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b[Aa]\.-[Gg][Ee][Ww]\.|\b[Aa]\.[Cc][Hh][Rr]\.|\b[Aa]\.[Gg][Ll]\.[Oo]\.|\b[Aa]\.[Kk][Rr]\.|\b[Aa][Bb][Tt]\.-[Dd][Ii][Rr]\.|\b[Aa][Bb][Tt]\.-[Ll]\.|\b[Aa][Kk][Aa][Dd]\.[Dd]\.[Ww][Ii][Ss][Ss]\.|\b[Aa][Kk][Tt]\.-[Gg][Ee][Ss]\.|\b[Aa][Mm][Tt][Ll]\.[Bb][Ee][Kk]\.|\b[Aa][Nn]\.[Gg]\.|\b[Aa][Nn][Zz]\.-[Pp][Ff][Ll]\.|\b[Aa][Nn][Zz]\.-[Ss][Cc][Hh][Ll]\.|\b[Bb]\.-[Aa][Nn][Ss][Tt]\.|\b[Bb][Aa]\.-[Ww][Üü]\.|\b[Bb][Ee][Mm]\.-[Gg][Rr]\.|\b[Cc][Hh]\.-[Ii][Nn][Gg]\.|\b[Cc][Oo][Rr][Pp]\.[Dd][Ee][Ll]\.|\b[Cc][Oo][Rr][Pp]\.[Jj][Uu][Rr]\.|\b[Dd]\. [Hh]\.|\b[Dd]\.-[Ss][Tt]\.|\b[Dd]\.[Hh]\.|\b[Dd]\.[Rr][Ee][Ss]\.|\b[Dd]\.[Vv][Ee][Rr][Ff]\.|\b[Dd]\.[Vv][Ee][Rr][Tt][Rr]\.|\b[Dd]\.[Vv][Ff]\.|\b[Dd][Ii][Pp][Ll]\.-[Aa][Rr][Bb]\.|\b[Dd][Ii][Pp][Ll]\.-[Ii][Nn][Ff]\.|\b[Dd][Ii][Pp][Ll]\.-[Ii][Nn][Gg]\.|\b[Dd][Ss]\.[Jj]\.|\b[Dd][Ss]\.[Jj][Ss]\.|\b[Dd][Ss]\.[Mm][Tt][Ss]\.|\b[Ee]\.-[Ss][Tt]\.|\b[Ee][Ii][Nn][Ff]\.-[Hh][Ss]\.|\b[Ee][Ii][Nn][Ww]\.-[Bb][Ee][Hh]\.|\b[Ee][Mm][Pp][Ff]\.-[Bb][Ee][Ss][Cc][Hh]\.|\b[Ee][Mm][Pp][Ff]\.-[Bb][Ee][Ss][Tt]\.|\b[Ee][Mm][Pp][Ff]\.[Rr][Pp][Rr]\.|\b[Ee][Vv]\.-[Ll][Uu][Tt][Hh]\.|\b[Ee][Vv]\.-[Rr][Ee][Ff]\.|\b[Ff][Ll]\.-[Hh][Ff]\.|\b[Ff][Ll]\.[Kk]\.[Uu]\.[Ww]\.[Ww]\.|\b[Gg][Ee][Ss]\.[Vv][Ee][Rr][Tt][Rr]\.|\b[Hh][Oo][Nn]\.-[Pp][Rr][Oo][Ff]\.|\b[Ii]\.[Aa][Uu][Ff][Bb]\.|\b[Ii]\.[Aa][Uu][Ff][Tt][Rr]\.|\b[Ii]\.[Bb][Rr]\.|\b[Ii]\.[Ee][Rr][Mm]\.|\b[Ii]\.[Ff][Oo][Ll][Gg]\.|\b[Ii]\.[Hh][Ss]\.|\b[Ii]\.[Hh][Ss][Ee]\.|\b[Ii]\.[Mm][Oo]\.|\b[Ii][Nn][Hh]\.-[Vv][Ee][Rr][Zz]\.|\b[Jj][Dd][Gg]\.-[Hh][Ee][Rr][Bb]\.|\b[Jj][Gg][Dd]\.-[Hh][Bb]\.|\b[Kk][Aa][Uu][Ff][Mm]\.[Aa][Nn][Gg]\.|\b[Kk][Aa][Uu][Ff][Mm]\.[Aa][Nn][Gg][Ee][Ss][Tt]\.|\b[Kk][Ff][Zz]-[Bb][Rr]\.|\b[Kk][Ff][Zz]-[Vv][Ee][Rr][Ss]\.|\b[Kk][Ff][Zz]-[Zz][Uu][Ll]\.|\b[Kk][Mm]/[Hh]|\b[Ll][Ee][Ii][Tt]\.[Aa][Nn][Gg]\.|\b[Ll][Ee][Ii][Tt]\.[Pp][Oo][Ss]\.|\b[Ll][Ff][Dd]\.[Jj]\.|\b[Nn]\.[Cc][Hh][Rr]\.|\b[Pp][Hh]\.[Dd]\.|\b[Pp][Rr][Ii][Vv]\.-[Dd][Oo][Zz]\.|\b[Rr][Öö][Mm]\.-[Kk][Aa][Tt][Hh]\.|\b[Ss][Tt]\.-[Rr][Ee][Ff]\.|\b[Ss][Tt][Uu][Dd]\.-[Dd][Ii][Rr]\.|\b[Ss][Üü][Dd][Ll]\.[Bb][Rr]\.|\b[Ss][Üü][Dd][Ll]\.[Ll]\.|\b[Tt][Ee][Ll]\.-[Nn][Rr]\.|\b[Uu]\.[Aa]\.|\b[Uu]\.[Dd][Ee][Rr][Gg][Ll]\.[Mm]\.|\b[Uu]\.[Dd][Gg][Ll]\.[Mm]\.|\b[Uu]\.[Ff][Ff]\.|\b[Vv]\.[Dd]\.[Zz][Tt][Rr]\.|\b[Ww][Ii][Ss][Ss]\.[Mm][Ii][Tt]\.|\b[Ww][Ii][Ss][Ss]\.[Mm][Ii][Tt][Aa][Rr][Bb]\.|\b[Zz]\.[Bb]\.|\b[Zz]\.[Gg][Rr]\.[Tt]\.|\b[Zz]\.[Hh][Dd]\.|\b[Zz]\.[Hh][Dd][Nn]\.|\b[Zz]\.[Kk][Tt][Ss]\.|\b[Zz]\.[Vv][Ff][Gg]\.|\b[Zz]\.[Zz]\.|\b[Zz]\.[Zz][Tt]\.|\b[Ää][Nn][Dd]\.-[Vv][Oo][Rr][Ss][Cc][Hh][Ll]\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[^-\p{L}]\p{L}[\.!?…]['|"|«|\)|\]|\}]?</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\bPh\.</beforebreak>
+          <afterbreak>D\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\p{L}\.</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>\s\p{L}\.</beforebreak>
+          <afterbreak>\s\p{L}\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\[\(]?\.\.\.[\]\)]?</beforebreak>
+          <afterbreak>\s\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>['"][\.!?…]['"]</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>["']</beforebreak>
+          <afterbreak>\s\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\s([\.!?]{1,3}|…)['|"|«|\)|\]|\}]?</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\d+\.</beforebreak>
+          <afterbreak>\s\p{Ll}|\p{Lu}{2,}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\(\[][!?]{1,3}[\]\)]</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[!?]{1,3}[\)\]]</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\(\)\[\]]</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\s[IVX]+\.</beforebreak>
+          <afterbreak>\s[^\p{Lu}]+</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\d+\.</beforebreak>
+          <afterbreak>\s(und|oder|bis)\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\d+\.</beforebreak>
+          <afterbreak>\s(Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\d+\.</beforebreak>
+          <afterbreak>\s(Jan|Jän|Feb|Febr|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Sept|Okt|Nov|Dez)</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(Jan|Jän|Feb|Febr|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Sept|Okt|Nov|Dez)\.</beforebreak>
+          <afterbreak>\s\d\d(\d\d)?</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\d+\.</beforebreak>
+          <afterbreak>\s(Jh|Jhd|Jahrhundert|Jahrhunderts|Geburtstag|Geburtstags|Platz|Platzes|Loch|Lochs|Loches)</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\.!?…][\u0002|'|"|«|\)|\]|\}¹²³]?</beforebreak>
+          <afterbreak>\s+</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\.!?…]['"\p{Pe}\u00BB\u201D]?</beforebreak>
+          <afterbreak>\p{Lu}[^\p{Lu}]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\s\p{L}[\.!?…]</beforebreak>
+          <afterbreak>\s\p{Lu}\p{Ll}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\p{Ll}\p{Lu}\p{Lt}\p{Lo}\p{Nd}]+\s*[\p{Pe}\p{Pf}\p{Po}"'"'‘’“”]*\s*[\.?!]+\s*[\p{Pe}\p{Pf}\p{Po}"'"'‘’“”]*</beforebreak>
+          <afterbreak>\s+['"\p{Ps}\(]*[\p{Lu}\p{N}]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\p{Ll}\p{Lu}\p{Lt}\p{Lo}\p{Nd}]+\s*[\p{Pe}\p{Pf}\p{Po}"'"'‘’“”]*\s*[\.?!]+\s*[\p{Pe}\p{Pf}\p{Po}"'"'‘’“”]*</beforebreak>
+          <afterbreak>\s+['"\p{Pi}\(]*\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\p{Ll}\p{Lu}\p{Lt}\p{Lo}\p{Nd}]+\s*[‘“"]*\s*[\.!?]+\s*[‘“"]*</beforebreak>
+          <afterbreak>\s+['|"|\p{Ps}|\(]*\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[.?!]+("|'|‘|’|“|”)[.?!]+</beforebreak>
+          <afterbreak>\s+[\p{Pi}"'\(\[\{&lt;]*\p{Lu}</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="French">
+        <rule break="no">
+          <beforebreak>\b(?i:add|adm|aff|agr|al|alc|approx|appt|apr|arr|arrt|art|assoc|att|av|avr|bd|bis|bld|br|bull|cf|cfr|ch|chap|cie|circ|cit|coeff|coll|com|comm|comp|conc|conf|dep|dest|diam|dir|div|doc|docs|dr|déc|décr|dép|dépt|ed|electr|env|est|etc|ex|exc|exp|ext|fig|fr|fres|ibid|id|incl|ind|ing|inst|int|it|jan|juil|lic|ltd|m|maj|max|min|mlle|mlles|mm|mme|mmes|mr|ms|neg|no|nos|nov|obj|oct|off|orig|par|para|pathol|phys|physiol|pl|pos|pp|prep|prof|préc|pt|pts|publ|qqch|qqf|qqn|qual|rap|rec|recomm|ref|reg|res|resp|ress|rev|rf|réf|rép|rév|règl|sem|sept|sid|soc|spp|stbld|sub|suppl|tel|temp|ter|tél|univ|var|ét)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?:M|Mme|Prés|Pr)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b[Aa][Pp]\.[Jj]\.-[Cc]\.|\b[Aa][Vv]\.[Jj]\.-[Cc]\.|\b[Cc]-[Àà]-[Dd]\.|\b[Cc]\.-[Àà]-[Dd]\.|\b[Hh]\.[Tt]\.|\b[Jj]\.[Oo]\.|\bLL\.AA\.II\.RR\.|\b[Nn]°\.|\b[Nn]°[Ss]\.|\b[Oo]\.[Jj]\.|\b[Pp]-[Êê]\.|\b[Ss]\.[Aa]\.|\b[Ss]\.[Aa]\.[Ss]\.|\b[Ss]\.[Nn]\.[Cc]\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(art|app|cf|chap|env|fém|fig|masc|p|sing|suiv|suppl|tél)\.\s</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(ave?|boul|Mr?|MM?)\.\s</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Dd]im|[Ll]un|[Mm]ar|[Mm]er|[Jj]eu|[Vv]en|[Ss]am)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Jj]anv|[Ff]év|[Mm]ar|[Aa]v|[Jj]uil|[Ss]ep|[Oo]ct|[Nn]ov|[Dd]éc)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Gg]e|[Gg]n|[Ee]x|[Ll]é|[Ll]v|[Nn]o|[Nn]b|[Dd]e|[Dd]t|[Jj]os|[Jj]o|[Jj]u|[Rr]u|[Rr]t|[1-2]\s[SsRr]|[1-2]\s[Cc]h|[Ee]sd|[Nn]é|[Ee]st|[Jj]b|[Pp]s|[Pp]r|[Ee]c|[Cc]a|[Cc]t|[Ee]s|[Jj]é|[Ll]a|[Ee]z|[Dd]n|[Oo]s|[Jj]oë|[Jj]l|[Aa]m|[Aa]b|[Jj]on|[Mm]i|[Nn]a|[Hh]a|[Ss]o|[Aa]g|[Zz]a|[Mm]al|[Mm]t|[Mm]c|[Ll]c|[Jj]n|[Aa]c|[Rr]o|[Rr]m|[1-2]\s[Cc]o|[Gg]a|[EeÉé]p|[Pp]h|[Cc]ol|[1-2]\s[Tt]h|[1-2]\s[Tt]i|[Tt]it|[Pp]hm|[Hh]é|[Jj]c|[1-2]\s[Pp]i|[1-3]\s[Jj]n|[Jj]ud|[Aa]p|[1-4]\s[Nn]é|[Jj]cb|[Éé]n|[Jj]m|[Oo]m|[Pp]a|[Mm]os|[Aa]l|[Hh]él|[Mm]rm|[Ee]t|[Mm]ro|[Dd]\.?\s?&amp;\s?[Aa]|DO|PGP|[Mm]oï|[Aa]br|AF)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Rr]édac|[Dd]épt|[Gg]ouv|[Gg]vnt|[Cc]ie)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Éé]-[Uu]|[Gg]\.?[Bb]|[Uu]\.?[Ee]|[Nn]\.?[Uu])\.</beforebreak>
+          <afterbreak>\s[^\p{Lu}|\p{Pi}|\p{Ps}|"]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\.!?…][\u0002|'|"|«|\)|\]|\}¹²³]?</beforebreak>
+          <afterbreak>\s+</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\.!?…]['"\p{Pe}\u00BB\u201D]?</beforebreak>
+          <afterbreak>\p{Lu}[^\p{Lu}]</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Spanish">
+        <rule break="no">
+          <beforebreak>\b(?i:aa|admón|afma|afmas|afmo|afmos|ap|aprox|art|arts|artº|atto|av|avda|bco|bis|bol|ca|cap|cf|cfr|cg|cl|cm|col|corp|cta|cte|cts|cía|d|da|dcha|def|depto|deptos|dg|dl|dm|doc|dpto|dptos|dr|dra|drs|dto|dtor|dtos|dua|dupdo|dña|dª|ed|efva|efvas|efvo|efvos|ej|em|emm|etc|exc|excma|excmas|excmo|excmos|exma|exmas|exmo|exmos|fdez|fig|figs|fr|fund|ga|glez|gr|gral|grs|gtos|hdez|hect|hg|hl|hm|hnos|ib|ibíd|ilma|ilmas|ilmo|ilmos|ing|ints|izda|izq|izqda|kg|kgs|kl|km|kms|lcda|lcdo|lda|ldo|lib|lic|licda|licdo|ltd|max|mg|mgs|mill|min|ml|mm|mt|mons|mr|mrs|ms|mss|mssrs|mtro|no|nos|ntra|ntro|num|núm|núms|nº|op|oz|pag|pags|pg|pgs|pp|pral|prof|prov|pról|pta|ptas|pts|pág|págs|párr|rdguez|rdo|rdos|rec|ref|reg|regl|rep|rev|rvdmo|rvdmos|rvdo|rvdos|sdad|seg|sig|sigs|sr|sra|sras|sres|srs|srta|srtas|ss|sta|sto|teléf|ter|tfno|tm|trad|ud|uds|vd|vda|vds|vid|vol|vs|vv|íd|ít)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?:EE|Párrf|párrf)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b(i\.?\s?e|p\.\sej|cf|máx|mín|ed|núm|nro|n|págs?|pp?|t|v|aprox)\.|\b[Cc]/[Cc]\.|\b[Ee][Ee]\.[Uu][Uu]\.|\b[Ff][Ff]\.[Cc][Cc]\.|\b[Ii]\.[Ee]\.|\b[Jj][Jj]\.[Oo][Oo]\.|\b[Kk][Gg][Ss]|\b[Nn]°\.|\b[Nn]°[Ss]\.|\b[Oo]\.[Mm]\.|\b[Oo][Bb]\.[Cc][Ii][Tt]\.|\b[Oo][Pp]\.[Cc][Ii][Tt]\.|\b[Pp]\.[Bb]\.|\b[Pp]\.[Ee][Jj]\.|\b[Pp]\.[Pp]\.|\b[Rr]\.[Dd]\.|\b[Rr][Ii][Pp]|\b[Ss]\.[Aa]\.|\b[Ss]\.[Aa]\.[Uu]\.|\b[Ss]\.[Ll]\.|\b[Ss]\.[Rr]\.[Ll]\.|\b[Ss]/[Nn]\.|\b[Ss][Ss]\.[Aa][Aa]\.|\b[Ss][Ss]\.[Mm][Mm]\.|\b[Tt][Ee][Ll][.:]|\b[Vv]\.[Gg][Rr]\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ss]ra?|[Ss]rta|[Pp]dte|[Hh]nos?|[Hh]na)\.</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Dd]om|[Ll]un|[Mm]art?|[Mm]iérc|[Mm]ié|[Jj]uev?|[Vv]ier?|[Ss]áb)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ee]ne|[Ff]eb|[Mm]ar|[Aa]br|[Mm]ay|[Jj]un|[Jj]ul|[Aa]go|[Ss]ept|[Oo]ct|[Nn]ov|[Dd]ic)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Gg]én|G|[Éé]x|[Ll]ev|[Nn]ú?m|[Dd]eut|[Dd]t|[Jj]os|[Jj]ue|[Rr]t|[Ss]am|S|[Rr]ey|R|[Cc]rón|[Cc]r|[Ee]sd|[Nn]eh|[Ee]st|[Ss]al|[Pp]rov|[Pp]r|[Ee]cle|[Ee]c|[Cc]ant|[Cc]nt|[Ii]sa?|[Jj]er|[Ll]a?m|[Ee]zeq|[Ee]z|[Dd]a?n|[Oo]s|[Jj]o?l|[Aa]m|[Aa]bd|[Jj]pm|[Mm]iq?|[Nn]ah|[Hh]ag|[Zz]ac|[Mm]al|[Mm]a?t|[Mm]arc|[Mm]r|[Ll]u?c|[Jj]n|[Hh]e?ch|[Rr]o|[Cc]or?|[Gg]ál?|[Ee]fe?|[Ff]ilip|[Ff]il|[Cc]ol|[Tt]e?s|[Tt]im?|[Tt]it|[Ff]ilem|[Ff]lm|[Hh]ebr?|[Hh]e|[Ss]tg|[Ss]ant|[Pp]e|P|[Jj]ud|[Aa]poc|[Aa]p|L\.\sde\sM|[Nn]e?|[Jj]ac|En|[Jj]ar|[Oo]m|P\.?\sde\s[Mm]orm?|[Mm]os|Al|[Hh]el|[Mm]orm|[Ee]t|[Mm]oro|P\.?\sde\sGP|[Aa]br)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(S\.A|Ltd[ao]?|Corp|[AaPp]\.[Mm]|[Ff]igs?|de?pto|gob|ib|ibíd|[Cc]omp|C\.?ía|[Cc]|[Pp]h[Dd])\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Aa]vda|[Pp][ol]|Pl?za|[Aa]dm|[Dd]pto)\.\s</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(Dña|Dr[a]?|Sra|Sto|S(ri)?ta|Ldo|Ing|Prof|Excmo|Ilmo|Mgfco|admdor|admdora)\.\s</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Aa]rt|[Cc]ód|[Ss]ecc|[Tt]ít)\.\s</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ee]d(it)?|[Nn]o|n|[Nn]úm|[Pp]ág|p|c|\d+er)|[V\.]gr\.\s</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(Sr|Jr|Admón|Inc|Co|Hnos|Vda|[VU]d[s]?)\.[\p{Pe}\p{Pf}\p{Pd}"']*\s</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(\p{L}\.)+[\p{Pe}\p{Pf}\p{Pd}"']*\s</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([\p{Lu}]{2}\.)+[\p{Pe}\p{Pf}\p{Pd}"']*\s</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ee]tc|m[aá]x|m[ií]n|aprox|\d+o)\.[\p{Pe}\p{Pf}\p{Pd}"']*\s</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\bet al\.[\p{Pe}\p{Pf}\p{Pd}"']*\s</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Pp]ta[s]?|K[gm][s]|[mc]?[gmls]|[Hh](rs)?)\.[\p{Pe}\p{Pf}\p{Pd}"']*\s</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(\Q...\E|…)\p{Pe}\s</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Italian">
+        <rule break="no">
+          <beforebreak>\b(?i:abst|acc|ak|al|all|ann|arcip|arg|art|artt|ass|atm|avv|az|boll|brev|btg|ca|cad|cal|cap|capp|cass|cc|cct|cent|cf|cfr|cg|circ|cit|cl|cm|co|comm|conc|cons|consid|conv|corp|cost|cpv|cst|ct|dal|dam|de|dec|def|dep|dest|dg|dipl|disp|div|dl|dm|doc|dott|dr|ds|ecc|econ|ed|edd|egr|err|etc|fed|fig|figg|fl|ft|ga|gen|gent|geom|ha|hg|hi|hl|hm|ibid|id|il|ill|in|inc|ing|ins|int|jr|kcal|kg|kgm|khz|km|kmq|ks|la|lb|let|lib|lit|ln|log|ltd|lug|lungh|ma|masc|md|me|mg|mi|min|ml|mm|mo|mod|mq|mr|mrs|ms|mss|mt|nb|nn|no|ns|num|obbl|obl|on|or|oz|pa|pag|pagg|par|parr|ph|pl|plur|pp|pref|preg|proc|prof|prov|qed|racc|rag|recc|reg|rev|rif|rpm|sa|se|sec|seg|segg|sen|sett|sez|sezz|sg|sgg|sig|sigg|sin|sing|soc|sp|sr|sra|ss|sta|tab|tabb|tel|tit|tn|trad|tx|univ|ut|va|vs|wa|wi|wy|yd)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?:abbr|acron|agg|art|avv|card|compar|conf|cong|det|dim|f|fonosimb|ger|impers|indef|indet|inter|intr|inv|lat|loc|m|n|num|ord|p|pers|pl|pass|pres|pref|prep|pron|ponom|rel|s|sost|simb|suff|ter|tr|v|var)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b(a\.c|a\.C|ad es|all|Amn|Arch|Avv|Bcc|Cav|c\.a|C\.A\.P|Cc|banc|post|c\.c\.p|c\.m|Co|c\.p|C\.P|C\.p\.r|corr|c\.s|c\.v|V\.Cte|Amm)\.|\b(Chia\.mo|C\.so|Circ\.ne)|\b(d\.C|Dott|Dr|ecc|Egr|e\.p\.c|fatt|FF\.AA|FF\.SS|Geom|Gen|g|gg|Id|Ing|int|lett|Dir)\.|\b(Dott\.ssa|Egr\.i|Egr\.ia|F\.lli|Gent\.mo|Gent\.mi|Gent\.ma|Gent\.me|Ill\.mo|L\.go)|\b(Mo|Mons|N\.B|n|ogg|On|p|pag|par|pp|p\.c|p\.c\.c|p\.es|p\.f|p\.r|P\.S|p\.v|P\.T|Prof|psicol)\.|\b(P\.zza|P\.le|Preg\.mo|Prof\.ssa)|\b(R|racc|Rag|Rev|ric|Rif|R\.P|R\.S\.V\.P|S\.A|S\. acc|S\.B\.F|seg|sgg|ss|S|Ss|Sig|Sigg|s\.n\.c|Soc|S\.p\.A|Spett|S\.P\.M|S\.r\.l)\.|\b(Sig\.na|Sig\.ra|Stim\.mo)|\b(tel|u\.s|V|V\.P|v\.r|v\.s)\.|\b(V\.le)|\b[Aa][Aa]\.[Vv][Vv]\.|\b[Aa][Dd][Jj]\.[Aa][Uu] [Mm]\.|\b[Aa][Ll][Ll]'[Aa][Rr][Tt]\.|\b[Aa][Nn][Cc]\.[Rr][Ee][Ll]\.|\b[Cc]\.[Cc]\.|\b[Cc]\.[Cc]\.[Cc]\.|\b[Cc]\.[Dd]\.[Rr]\.|\b[Cc]\.[Ll]\.|\b[Cc]\.[Mm]\.[Dd]\.|\b[Cc]\.[Vv][Oo]|\b[Cc][Hh][Ee][Vv]\.[Ii]\.|\b[Cc][Oo]\.[Rr][Ee]\.[Cc][Oo]\.|\b[Cc][Oo][Dd]\.[Cc][Ii][Vv]\.|\b[Cc][Oo][Dd]\.[Pp][Ee][Nn]\.|\b[Cc][Oo][Dd]\.[Pp][Rr][Oo][Cc]\.[Cc][Ii][Vv]\.|\b[Cc][Oo][Dd]\.[Pp][Rr][Oo][Cc]\.[Pp][Ee][Nn]\.|\b[Dd]\.[Ll]\.|\b[Dd][Ee][Ll][Ll]'[Aa][Rr][Tt]\.|\b[Dd][Ii][Ff][Ff]\.[Rr][Ee][Ss][Tt][Rr]\.|\b[Dd][Ii][Rr]\.[Gg][Éé][Nn]\.|\b[Dd][Ii][Ss][Pp]\.[Ff][Ii][Nn]\.|\b[Dd][Ii][Ss][Pp]\.[Tt][Rr][Aa][Nn][Ss]\.|\b[Dd][Oo][Tt][Tt]\.[Ss][Ss][Aa]|\b[Ff]\.[Cc][Oo]|\b[Ff]\.[Ff]\.|\b[Ff]\.[Ll][Ll][Ii]|\b[Ff]\.[Tt][Oo]|\b[Ff][Ff]\.[Aa][Aa]\.|\b[Gg]\.[Cc]\.|\b[Gg][Ee][Nn][Tt]\.[Mm][Aa]|\b[Ii][Ll][Ll]\.[Mm][Oo]|\b[Ll]'[Aa][Rr][Tt]\.|\b[Ll]\.[Ss][Tt]\.|\b[Ll]\.[Àà]\.[Ff]\.|\b[Ll][Ll]\.[Pp][Pp]\.|\b[Ll][Oo][Cc]\.[Cc][Ii][Tt]\.|\b[Mm]\.[Dd]\.|\b[Mm]\.[Nn]\.|\b[Mm]\.[Pp]\.[Mm]\.|\b[Mm]\.[Ss]\.|\b[Nn]\.[Cc]\.|\b[Nn]\.[Cc]\.[Aa]\.|\b[Nn]\.[Dd]\.|\b[Nn]\.[Dd]\.[Nn]\.[Cc]\.[Aa]\.|\b[Nn]\.[Ii]\.|\b[Nn]\.[Ii]\.[Aa]\.|\b[Nn]\.[Nn]\.|\b[Nn]\.[Rr]\.[Ss]\.|\b[Oo]\.[Cc]\.|\b[Oo]\.[Ss]\.|\b[Oo][Bb][Bb]\.[Mm][Oo]|\b[Oo][Nn]\.[Ll][Ee]|\b[Oo][Nn]\.[Ll][Ii]|\b[Oo][Oo]\.[Pp][Pp]\.|\b[Oo][Pp]\.[Cc][Ii][Tt]\.|\b[Pp]\.[Aa]\.|\b[Pp]\.[Cc]\.|\b[Pp]\.[Cc]\.[Cc]\.|\b[Pp]\.[Cc][Oo][Nn][Tt]\.|\b[Pp]\.[Dd]'[Aa]\.|\b[Pp]\.[Ee]\.|\b[Pp]\.[Ff]\.|\b[Pp]\.[Ii]\.|\b[Pp]\.[Mm]\.|\b[Pp]\.[Oo]\.|\b[Pp]\.[Oo]\.[Pp]\.|\b[Pp]\.[Pp]\.|\b[Pp]\.[Pp]\.[Aa]\.|\b[Pp]\.[Ss]\.|\b[Pp]\.[Ss]\.[Dd]'[Aa]\.|\b[Pp]\.[Vv]\.[Tt]\.|\b[Pp]/[Ff][Oo]\.|\b[Pp][Pp]\.[Tt][Tt]\.|\b[Pp][Rr][Ee][Gg]\.[Mm][Oo]|\b[Rr]\.[Cc]\.|\b[Rr]\.[Pp]\.|\b[Ss]\.[Aa]\.|\b[Ss]\.[Aa]\.[Ii]\.|\b[Ss]\.[Cc]\.|\b[Ss]\.[Dd]\.|\b[Ss]\.[Ii]\.|\b[Ss]\.[Ll]\.[Nn]\.[Dd]\.|\b[Ss]\.[Ll]\.[Nn]\.[Dd]\.[Nn]\.[Tt]\.|\b[Ss]\.[Nn]\.|\b[Ss]\.[Nn]\.[Cc]\.|\b[Ss]\.[Oo]\.|\b[Ss]\.[Pp]\.|\b[Ss]\.[Rr]\.[Ii]\.|\b[Ss][Ii][Gg]\.[Nn][Aa]|\b[Ss][Ii][Gg]\.[Rr][Aa]|\b[Tt]\.[Cc]\.|\b[Tt]\.[Ee]\.[Cc]\.|\b[Tt][Ii][Tt]\.[Ff][Ii][Nn]\.|\b[Tt][Ii][Tt]\.[Mm][Aa][Rr][Gg]\.|\b[Uu]\.[Cc]\.|\b[Uu]\.[Ee]\.[Mm]\.|\b[Uu][Ff][Ff]\.[Ll][Ee]|\b[Uu][Ff][Ff]\.[Ll][Ii]|\b[Vv]\.[Oo]\.|\b[Vv]\.[Pp]\.|\b[Vv]\.[Pp]\.[Mm]\.|\b[Vv][Aa][Ll]\.[Pp]\.|\b[Vv][Vv]\.[Uu][Uu]\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Dd]ott|[Ss]igg?|[Pp]res|[Pp]rof)\.</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Gg]en|[Ff]eb|[Mm]ar|[Aa]pr[Mm]ag|[Gg]iu|[Ll]ug|[Aa]go|[Ss]et|[Oo]tt|[Nn]ov|[Dd]ic)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(S\.p\.A|S\.r\.l|Corp|ed|dir|red|[AaPp]\.?[Mm]|[Dd]ipart|gov|ibid|[Ss]oc|orig|ecc|meteor|idraul|st|d|psicol)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Gg]en|[Ee]s|[Ll]ev|[Nn]um|[Dd]eut|[Gg]ios|[Gg]iud|[Ss]am|[Rr]e|[Cc]r|[Ee]sd|[Nn]ee|[Ee]st|[Gg]iob|[Ss]al|[Pp]rov|[Ee]cc|[Cc]d[Cc]|[Ii]s|[Gg]er|[Ll]am|[Ee]z|[Dd]an|[Oo]s|[Mm]ic|[Nn]ah|[Hh]ab|[Ss]of|[Aa]g|[Zz]ac|[Mm]al|[Mm]at|[Mm]ar|[Gg]iov|[Rr]om|[Cc]or|[Gg]al|[Ee]f|[Ff]il|[Cc]ol|[Tt]ess|[Tt]im|[Ff]ilem|[Pp]iet|[Aa]p|[Nn]e|[Gg]iac|[Gg]iar|[Mm]os|[Hh]el|[Mm]orm|[Ee]th|[Mm]oro|P\.\s?di\sG\.\s?P|[Aa]br)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\.!?…][\u00BB\u2019\u201D\u203A"'\p{Pe}\u0002¹²³]*</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\.!?…]['"\u00BB\u2019\u201D\u203A\p{Pe}\u0002]*</beforebreak>
+          <afterbreak>\p{Lu}[^\p{Lu}]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\s\p{L}[\.!?…]</beforebreak>
+          <afterbreak>\s\p{Lu}\p{Ll}</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Portuguese">
+        <rule break="no">
+          <beforebreak>\b(?i:add|adic|al|ap|aprox|av|bol|cap|cf|cfr|col|colect|conc|crf|depº|depºs|dir|disp|docs|dr|drs|ex|exca|ext|exª|no|nos|par|pp|proc|pág|págs|ref|reg|rev|soc|sr|sra|srs|srª|var)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?:card|cat|caus|cf|cit|cód|comp|compar|conj|contr|coord|cop|D|def|dem|deprec|deriv|det|disj|Dr|Ecol|Econ|ed|elem|Eng|erud|estrang|etc|ex|Ex|f|fam|Farm|fem|fig|fin|fl|fr|frac|gén|geog|Geogr|Geol|Geom|gír|gloss|Gram|h|hab|hist|Hort|Jorn|Jur|lat|Lat|Lda|Ling|Lit|liv|loc|log|Lóg|long|m|masc|Mat|máx|Mecân|Med|med|Mil|mín|mult|Mús|ord|R|rel|Relig|Rev|Univ|Zool)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b(Ab|abrev|absol|a\. C|acad|Açor|A\. D|add|adj|adv|advers|Aeron|afér|Agric|Álg|aprox|art|Artilh|auxil|av|Av)\.|\b(Bot|barb|B\.el|Bibl|Biol|Bioquím|burl)\.|\b(Ibid|id|i.e|incompat|indef|inf|infant|Inform|integr|interj|interr|intr|inv)\.|\b(n|N|Náut|N.B|neg|neol|num|núm)\.|\b(pág|págs|Paleont|part|pass|Pedag|pejor|pess|Pesc|p|Pe|p.f|pl|pleb|p.m|poét|Polít|pop|pov|poss|p.p|p.p.m|pp|pref|prep|Prof|pron|P.S)\.|\b(q.b|q.do|Q.I|ql)\.|\b(S|s|S.A|símb|S. M|Sr|Srta|suf|superl)\.|\b(t|tip|Tip|tít|top|Topogr|tr|trad|Trás-os-M|trim)\.|\b(v|V|vd|vid|voc|vol|V.S|vs|vulg)\.|\b[Jj]\.[Oo]\.|\b[Nn]\.[Oo][Ss]\.|\b[Nn]°\.|\b[Nn]°[Ss]\.|\b[Pp]\. [Ee][Xx]\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>K\.</beforebreak>
+          <afterbreak>\sO\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>B\.</beforebreak>
+          <afterbreak>\sF\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>J\.</beforebreak>
+          <afterbreak>\sC\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>d\.</beforebreak>
+          <afterbreak>\sC\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>p\.</beforebreak>
+          <afterbreak>\sd\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>p\.</beforebreak>
+          <afterbreak>\sex\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>S\.</beforebreak>
+          <afterbreak>\sC\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>S\.</beforebreak>
+          <afterbreak>\sE\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>S\.</beforebreak>
+          <afterbreak>\sM\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>V\.</beforebreak>
+          <afterbreak>\sRev\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>v\.</beforebreak>
+          <afterbreak>\sg\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>V\.</beforebreak>
+          <afterbreak>\sS\.s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Dd]r|[Ss]ra?|[Ss]rta|[Pp]res|[Pp]rofa?)\.</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Dd]om|[Ss]eg|[Tt]er|[Qq]ua|[Qq]ui|[Ss]ex|[Ss]áb)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Jj]an|[Ff]ev|[Mm]ar|[Aa]br|[Mm]ai|[Jj]un|[Jj]ul|[Aa]go|[Ss]et|[Oo]ut|[Nn]ov|[Dd]ez)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Gg]ên|[Êê]x|[Ll]ev|[Nn]úm|[Dd]eut|[Jj]os|[Jj]uí|[Rr]ut|[Ss]am|[Rr]e|[Cc]rôn|[Ee]sd|[Nn]e|[Ee]st|[Ss]alm|[Pp]rov|[Ee]cles|[Cc]ant|[Ii]sa|[Jj]er|[Ll]am|[Ee]ze|[Dd]an|[Oo]sé|[Oo]ba|[Jj]on|[Mm]iq|[Hh]ab|[Ss]of|[Zz]ac|[Mm]al|[Mm]t|[Mm]c|[Ll]c|[Jj]o|[Aa]t|[Rr]om|[Cc]or|[Gg]ál|[Ee]f|[Ff]ilip|[Cc]ol|[Tt]ess|[Tt]im|[Tt]it|[Ff]l|[Hh]eb|[Tt]g|[Pp]ed|[Jj]o|[Jj]ud|[Aa]poc|[Nn]é|[Ee]n|[Jj]ar|[Pp]al\.\s[Mm]órm|[Mm]os|[Aa]l|[Hh]el|[Mm]órm|[Éé]t|[Mm]orô|[Mm]ois|[Aa]br)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(máx|mín|[Ii]nc|[Ll]tda|[Gg]ov|[Cc]o|[Pp]h[Dd]|[Uu]niv)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(E\.U\.A|R\.U|U\.E)\.</beforebreak>
+          <afterbreak>\s[^\p{Lu}|\p{Pi}|\p{Ps}|"]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\.!?…][\u0002|'|"|«|\)|\]|\}¹²³]?</beforebreak>
+          <afterbreak>\s+</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\.!?…]['"\p{Pe}\u00BB\u201D]?</beforebreak>
+          <afterbreak>\p{Lu}[^\p{Lu}]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\s\p{L}[\.!?…]</beforebreak>
+          <afterbreak>\s\p{Lu}\p{Ll}</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Dutch">
+        <rule break="no">
+          <beforebreak>\b(?:Drs|Art|Afr|Am|Ar|Br|Cie|Comp|Dhr|Dr|Em|Fa|Kon|Mej|Mevr|Mgr|Mw|Ndl|Ned|Nl|No|Prof|Secr|Chr|Sr|St|Ued|Vz|aanh|aanw|aardew|aardr|abs|abstr|adj|adm|afb|Afd|afd|afk|afl|milj|zgn|plv|bvb|bv|afm|evt|al|ald|alg|amb|ambt|anat|antrop|apoth|arch|archeol|art|bc|betr|bez|bibl|bijl|bijv|bijz|blz|bw|ca|cat|centr|cf|cfr|cmpl|conf|ct|dal|derg|dhr|dir|div|dra|drs|ds|geb|get|gld|id|incl|ing|intern|ir|jhr|jkvr|jl|jr|kr|kt|lab|lic|ll|lt|lw|max|mi|min|mld|opm|org|ov|pag|par|penn|plm|prov|pseud|red|ref|resp|soc|st|tab|tel|tk|uitsl|ver|vgl|vnl|vnw|voorz|ww|zat|zg)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b(ed|em|enz|etc|ev|excl|fa|fam|fig|fl|fr.)\.|\b(mln|mr|mw|nl|no|nr|nrs|ob|obl|ong|onov|o.a)\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(mm|cm|km|mg|kg|h|kW|mW)\.</beforebreak>
+          <afterbreak>\s\p{Ll}|\p{Lu}{2,}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\b(mm|cm|km|ml|kg|kW|h|mg)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b\p{Lu}\.\s\p{Lu}\.|\b\p{Lu}\.\p{Lu}\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\[\(]*…[\]\)]*</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\p{Ps}[!?]+\p{Pe}</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\.!?…]+\p{Pe}</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>["”']</beforebreak>
+          <afterbreak>\s*\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>['"„][\.!?…]['"”]</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\p{L}\.</beforebreak>
+          <afterbreak>\s\p{L}\.\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\p{L}\.</beforebreak>
+          <afterbreak>\p{L}\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\.\s]\p{L}{1,2}\.</beforebreak>
+          <afterbreak>\s[\p{N}\p{Ll}]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\[\(]*\.\.\.[\]\)]*</beforebreak>
+          <afterbreak>[^\p{Lu}]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[^\.]\s[A-Z]\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\p{Lu}\p{Ll}\.</beforebreak>
+          <afterbreak>\s?\p{Lu}[^\p{Lu}]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\.\p{Lu}\p{Ll}\.</beforebreak>
+          <afterbreak>\s?\p{Lu}[^\p{Lu}]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\d+\.</beforebreak>
+          <afterbreak>\s\p{Ll}|\p{Lu}{2,}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\been\sprof\.</beforebreak>
+          <afterbreak>\s[^\p{Ll}]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?i:adm|afb|afk|afl|afz|al|ald|alg|alt|ambt|amend|amp|app|apr|arr|art|ass|aug|bar|bat|bd|beh|bep|besch|bet|betr|bijl|bijv|bijz|bj|bl|bladz|blz|blzz|br|brig|bull|bur|burg|bv|ca|cap|cat|centr|cert|cf|chr|cic|cie|co|cod|codd|com|comm|comp|conf|corr|cos|coöp|cresc|da|dag|dd|dec|def|dep|dept|derg|dgl|dhr|di|dim|dir|discr|distr|dl|do|doopsgez|dr|dra|drs|ds|dst|ed|eerw|em|enz|et|etc|ev|evt|ex|exc|excl|ext|fa|fac|fam|febr|fig|fl|forz|fr|fz|geb|gebr|gel|gem|gen|gestr|gez|geïll|gld|ha|hepp|herz|hfl|hr|hs|hss|hst|ibid|id|ii|iii|in|incl|ing|inh|inl|inz|ir|iv|ix|jan|jg|jhr|jkvr|jl|jr|jurispr|kar|kol|kon|kr|kt|lic|ll|log|lt|ltd|max|mej|mevr|mgr|mij|min|mld|mln|mr|mrs|mrt|ms|ndl|ned|nl|no|nov|nr|nrs|okt|ong|opm|or|overw|pag|par|pb|pct|plv|prof|ps|pseud|re|red|ref|resp|sci|sept|sin|spp|str|subs|suppl|tel|temp|ten|ter|tg|ts|ued|uitg|uitv|v|var|vb|vbb|venn|ver|verg|verm|vert|vgg|vgl|vlg|vlgg|vo|vr|vrnl|vs|wdb|wed|weled|weledelgeb|weledelgel|weledelgestr|weleerw|wetb|wo|za|zat|zg|zgn|zitk|zn|zo|zog|zr)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?:prof)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b([Bb]etr|[Nn]l|[Bb]v|[Vv]gl|[Nn]rs?|[Pp]p?|[Vv]ss?|[Oo]ng|[Ii]ncl)\.|\b-[Dd][Ll][Gg]\.|\b[Aa]\.[Dd]\.|\b[Aa]\.[Dd]\.\.|\b[Aa]\.[Hh]\.[Ww]\.|\b[Aa]/[Dd]|\b[Aa]/[Nn]|\b[Aa][Uu][Dd]\.-[Mm][Ii][Ll]\.|\b[Bb]\.[Vv]\.|\b[Cc][Aa][Tt]\.[Nn][Rr]\.|\b[Dd]\.[Dd]\.|\b[Dd]\.[Ii]\.|\b[Dd]\.[Ww]\.[Zz]\.|\b[Dd][Ii][Rr]\.-[Gg][Ee][Nn]\.|\b[Dd][Ii][Rr]\.-[Gg][Ee][Nn][Ee][Ee][Ss][Hh]\.|\b[Hh]\.[Hh]\.|\b[Hh]\.[Ii]\.|\b[Hh]\.[Kk]\.[Hh]\.|\b[Hh]\.[Kk]\.[Mm]\.|\b[Hh]\.[Mm]\.|\b[Ii]\.[Bb]\.[Vv]\.|\b[Ii]\.[Cc]\.|\b[Ii]\.[Ee]\.|\b[Ii]\.[Ee]\.[Ww]\.|\b[Ii]\.[Hh]\.[Bb]\.|\b[Ii]\.[Pp]\.[Vv]\.|\b[Ii]\.[Pp][Ll]\.[Vv]\.|\b[Ii]\.[Ss]\.[Mm]\.|\b[Ii]\.[Vv]\.[Mm]\.|\b[Ii]\.[Zz]\.|\b[Ii][Nn]\.[Cc][Oo]\.[Gg][Ee]\.|\b[Kk]\.[Vv]\.|\b[Mm]\.[Aa]\.[Ww]\.|\b[Mm]\.[Bb]\.[Tt]\.|\b[Mm]\.[Bb]\.[Vv]\.|\b[Mm]\.[Dd]\.[Vv]\.|\b[Mm]\.[Gg]\.[Vv]\.|\b[Mm]\.[Hh]\.[Oo]\.|\b[Mm]\.[Ii]\.|\b[Mm]\.[Ii]\.[Vv]\.|\b[Mm]\.[Mm]\.|\b[Mm]\.[Mm]\.[Vv]\.|\b[Mm]\.[Nn]\.|\b[Nn]\.[Aa]\.[Vv]\.|\b[Nn]\.[Bb]\.|\b[Nn]\.[Cc][Hh][Rr]\.|\b[Nn]\.[Ll]\.|\b[Oo]\.[Aa]\.|\b[Oo]\.[Ii]\.|\b[Oo]\.[Ll]\.[Vv]\.|\b[Oo][Pp]\.[Cc][Ii][Tt]\.|\b[Pp]\.[Oo]\.|\b[Pp]\.[Ss]\.|\b[Pp][Ll]\.[Mm]\.|\b[Rr]\.-[Kk]\.|\b[Ss][Ll]\.[Kk]\.|\b[Tt]\.[Aa]\.[Vv]\.|\b[Tt]\.[Bb]\.[Vv]\.|\b[Tt]\.[Ee]\.[Mm]\.|\b[Tt]\.[Gg]\.[Vv]\.|\b[Tt]\.[Ll]\.[Vv]\.|\b[Tt]\.[Nn]\.[Vv]\.|\b[Tt]\.[Oo]\.|\b[Tt]\.[Oo]\.[Vv]\.|\b[Tt]\.[Ww]\.|\b[Tt]\.[Ww]\.[Vv]\.|\b[Tt]\.[Zz]\.|\b[Tt]\.[Zz]\.[Tt]\.|\b[Tt]\.[Zz]\.[Vv]\.|\b[Tt][Ee][Ll]\.[Nn][Oo]\.|\b[Tt][Ee][Ll]\.[Nn][Rr]\.|\b[Uu][Ii][Tt][Gg]\.[Mm][Ii][Jj]\.|\b[Vv]\.[Aa]\.|\b[Vv]\.[Cc][Hh][Rr]\.|\b[Vv]\.[Dd]\.|\b[Vv]\.[Hh]\.|\b[Vv]\.[Ll]\.[Nn]\.[Rr]\.|\b[Vv]\.[Rr]\.[Nn]\.[Ll]\.|\b[Vv]\.[Ww]\.[Bb]\.|\b[Vv]\.[Zz]\.[Vv]\.|\b[Vv]/[Hh]|\b[Vv]/[Hh]\.|\b[Ww]\.[Oo]\.|\b[Ww][Ee][Ll][Ee][Dd]\.[Gg][Ee][Bb]\.|\b[Ww][Ee][Ll][Ee][Dd]\.[Zz][Gg][Ll]\.|\b[Zz]\.[Ee]\.|\b[Zz]\.[Ee]\.[Aa]\.|\b[Zz]\.[Ee][Dd]\.|\b[Zz]\.[Gg]\.[Aa]\.|\b[Zz]\.[Gg]\.[Nn]\.|\b[Zz]\.[Hh]\.|\b[Zz]\.[Ii]\.|\b[Zz]\.[Kk]\.[Hh]\.|\b[Zz]\.[Kk]\.[Mm]\.|\b[Zz]\.[Mm]\.|\b[Zz]\.[Pp][Ll]\.|\b[Zz]\.[Vv]\.[Aa]\.|\b[Zz]\.[Ww]\.[Aa]\.|\b[Zz][Ww]\.[Bb][Ee][Ww]\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Dd]r|[Dd]hr|[Mm]w|[Mm]evr|[Pp]res|[Pp]rof|[Bb]r|[Zz]r)\.[,|:]?</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Zz]o|[Mm]a|[Dd]i|[Ww]o[Dd]o|[Vv]r|[Zz]a)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Jj]an|[Ff]eb|[Mm]rt|[Aa]pr|[Mm]ei|[Jj]un|[Jj]ul|[Aa]ug|[Ss]ep|[Oo]kt|[Nn]ov|[Dd]ec)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(Gen|Ex|Lev|Num|Deut|Joz|Richt|Sam|Kon|Kron|Neh|Esth|Ps|Spr|Pred|Hoogl|Jes|Jer|Klaagl|Ezech|Dan|Hos|Hab|Zef|Zach|Mal|Matt|Mark|Luk|Joh|Hand|Rom|Kor|Gal|Efez|Filipp|Kol|Thess|Tim|Tit|Fil|Hebr|Jak|Petr|Openb|Ne|Mos|Hel|Mrm|Mro|Moz|Abr|Art)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Nn]v|[Mm]ax|[Mm]in|[Rr]ed|[Ff]ig|[Dd]\.[Ww]\.[Zz]|[Aa]fd|[Ii]bid|[Cc]o|[Pp]h\.?\s?[Dd]|[Mm]\.?\s?[Dd]|[Uu]niv|[Ee]tc|[Ee]nz)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Polish">
+        <rule break="no">
+          <beforebreak>\b(?:Dot|dot|Tj|tj|Tzm|tzm|Np|np|Por|por|Ok|ok|Oryg|oryg|Ks|ks|Prof|prof)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Dd]r|[Pp]rez|[Pp]rof)\.</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Nn]iedz|[Pp]on|[Ww]t|[Śś]r|[Cc]zw|[Pp]iąt|[Ss]ob)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ss]t|[Ll]ut|[Mm]arz|[Kk]w|[Cc]zerw|[Ll]ip|[Ss]ierp|[Ww]rz|[Pp]aźdz|[Ll]ist|[Gg]rudz)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(Ks|Mojż|Joz|Sędz|Sam|Król|Kron|Ezdr|Neh|Est|Job|Ps|Przyp|Kazn|P\.\s?n\.\s?P|Izaj|Jer|Tr|Ez|Dan|Oz|Joel|Am|Abd|Jon|Mich|Nah|Hab|Sof|Agg?|Zach|Mal|Ew|Mat|Mar|Łuk|Jan|Dz\.\sAp|Rzym|Kor|Gal|Ef|Efez|Fil|Kol|Tes|Tym|Tyt|Hebr|Jak|Obj|Jar|Omn|Sł|Morm|Mos|Al|Hel|Et|Mor|Moj|Abr)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ss]\.\s?[Aa]|[Oo]\.\s?[Oo]|[Mm]aks|[Mm]in|[Rr]ed|[Nn]r|[Ss]tr|[Dd]ep|[Ss]p|[Mm]ed|[Uu]niw|[Ii]t[dp])\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ww]lk)\.</beforebreak>
+          <afterbreak>\s[^\p{Lu}\p{Pi}\p{Ps}"]|\sBrytania</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Russian">
+        <rule break="no">
+          <beforebreak>\b(?i:кв|обл|отд|проф|руб|пгт|тыс|тэл|ул)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(?:бульв|в|вв|г|га|гг|гл|гос|грн|д|дм|доп|др|е|ед|зам|Зам|и|им|инд|исп|Исп|к|кап|кав|кг|кв|кл|км|кол|комн|коп|куб|л|лиц|лл|м|макс|мг|мин|мл|млн|Млн|млрд|Млрд|мм|н|наб|нач|неуд|ном|о|обл|обр|общ|ок|ост|отл|п|пер|Пер|перераб|пл|пос|пр|просп|Просп|проф|Проф|р|ред|руб|Руб|с|сб|св|см|См|сов|соч|соц|ср|ст|стр|т|тел|Тел|тех|тт|туп|тыс|Тыс|уд|ул|уч|физ|х|хор|ч|чел|шт|экз|э)\.</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b([Оо]тн|т\.\s?е|[Сс]м|[Нн]апр|[Мм]акс|[Мм]ин|[Нн]ом|[Сс]тр|[Сс]т|[Рр]ис|[Пп]рибл|[Вв]кл|[Ии]знач)\.|\b[А-ЯЁ]\.|\b[A-Z]\.|\b[0-9]+(гг|г)\.|\b[XVILMC]+(в|вв)\.|\b[0-9]+(\.|:)[0-9][0-9]|\b[0-9]+(\.|:)[0-9][0-9](\.|:)[0-9][0-9]|\b[0-9]+(м|мм|см|дм|л|км|га|кг|т|г|мг)\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Дд]ок|[Пп]рез|[Пп]роф)\.</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Вв]с|[Пп]н|[Вв]т|[Сс]р|[Чч]т|[Пп]т|[Сс]б)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Яя]нв|[Фф]ев|[Мм]рт|[Аа]пр|[Мм]ай|[Ии]юн|[Ии]юл|[Аа]вг|[Сс]ен|[Оо]кт|[Нн]оя|[Дд]ек)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Бб]ыт|[Ии]сх|[Лл]ев|[Чч]исл|[Вв]тор|[Нн]ав|[Сс]уд|[Цц]ар|[Пп]ар|[Ее]зд|[Нн]еем|[Ее]сф|[Пп]с|[Пп]ритч|[Ее]ккл|[Пп]есн|[Ии]с|[Ии]ер|[Ии]ез|[Дд]ан|[Оо]с|[Аа]м|[Аа]вд|[Мм]их|[Аа]вв|[Сс]оф|[Аа]гг|[Зз]ах|[Мм]ал|[Мм]ф|[Мм]к|[Лл]к|[Ии]н|[Дд]еян|[Рр]им|[Кк]ор|[Гг]ал|[Ее]ф|[Фф]лп|[Кк]ол|[Фф]ес|[Тт]им|[Тт]ит|[Фф]лм|[Ее]вр|Ппет|[Ии]уд|[Оо]ткр|[Кк]н\.\s[Мм]ор|[Нн]еф|[Сс]л\.\s[Мм]|[Гг]ел|[Мм]орм|[Мм]орон|У\.?иЗ|[Дд]раг\.\sЖ|[Мм]оис|[Аа]вр|[Дд]ж[Сс][–|—][Мм]ф|[Дд]ж[Сс][–|—][Ии]ст|[Сс]\.?\s?[Вв])\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Оо]фиц. [Зз]арег|[Сс]\s[Оо]гр\.\s[Оо]твет|[Кк]орп|[Рр]ед|[Пп]осле [Пп]олуд|[Дд]о [Пп]олуд|[Дд]епарт|[Кк]омп|[Кк]\.\s?[Нн]|[Дд]\.\s[Мм]\.\s[Нн]|[Ии]\s[Тт]\.\s[Дд])\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Вв]еликобрит)\.</beforebreak>
+          <afterbreak>\s[^\p{Lu}|\p{Pi}|\p{Ps}|"]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\d+\.</beforebreak>
+          <afterbreak>\s\p{Ll}|\p{Lu}{2,}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b[А-ЯЁ]\.</beforebreak>
+          <afterbreak>[А-ЯЁ][а-яё]+</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b[А-ЯЁ]\.[А-ЯЁ]\.</beforebreak>
+          <afterbreak>[А-ЯЁ][а-яё]+</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\p{L}\.</beforebreak>
+          <afterbreak>\p{L}\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>['"„“][\.!?…]['"”]</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\u00AB][\.!?…][\u00BB]</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\[\(]*\.\.\.[\]\)]*</beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[\[\(]*…[\]\)]* </beforebreak>
+          <afterbreak>\p{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>["”'\u00BB]</beforebreak>
+          <afterbreak>\s*\p{Ll}</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Japanese">
+        <rule break="no">
+          <beforebreak>[。！？]+</beforebreak>
+          <afterbreak>[。！？、，「」『』（）【】《》〈〉\p{Pe}\p{Pf}\p{Ps}\p{Pi}]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[。！？]+[\p{Pe}\p{Pf}\p{Ps}\p{Pi}\x22\x27]*</beforebreak>
+          <afterbreak>[^\s。！？、，\p{Pe}\p{Pf}\p{Ps}\p{Pi}\x22\x27]</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Chinese">
+        <rule break="no">
+          <beforebreak>[。！？]+</beforebreak>
+          <afterbreak>[。！？、，「」『』（）【】《》〈〉\p{Pe}\p{Pf}\p{Ps}\p{Pi}]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[。！？]+[\p{Pe}\p{Pf}\p{Ps}\p{Pi}\x22\x27]*</beforebreak>
+          <afterbreak>[^\s。！？、，\p{Pe}\p{Pf}\p{Ps}\p{Pi}\x22\x27]</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Arabic">
+        <rule break="no">
+          <beforebreak>[؟!\.]+</beforebreak>
+          <afterbreak>[؟!\.،؛\p{Pe}\p{Pf}]</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[؟!۔]+[\p{Pe}\p{Pf}\x22\x27]*</beforebreak>
+          <afterbreak>\s+</afterbreak>
+        </rule>
+      </languagerule>
+      <languagerule languagerulename="Default">
+        <rule break="no">
+          <beforebreak>(?:\b\p{Lu}\p{L}+,?\s\p{Lu}\.)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b(Inc|Ltd|Corp|DC|US|lds|pm|am|[Nn]o|pp|p|[Ff]igs?|[Dd]ept|[Gg]ovt|[Ii]bid|comp|[Bb]ros|Dist|Co|Ph\.?D|et\b\s\bal|etc|A)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Hh]on|[Dd]r|[Mm]r|[Mm]s|[Mm]rs|[Ss]t|[Gg]en|[Cc]ol|[Mm]aj|[Bb]rig|[Ss]gt|[Cc]apt|[Cc]mnd|[Ll]t|[Ss]en|[Rr]ev|[Rr]ep|[Rr]evd|[Pp]r|[Bb]r|[Pp]res|[Pp]rof|JS|[Jj]r|[Ss]r)\.[,|:]?</beforebreak>
+          <afterbreak>\s\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Ss]un|[Mm]on|[Tt]ue|[Tt]ues|[Ww]ed|[Ww]eds|[Tt]hu|[Tt]hur|[Tt]hurs|[Ff]ri|[Ss]at)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Gg]en|[Ee]x|[Ll]ev|[Nn]um|[Dd]eut|[Jj]osh|[Jj]udg|[Nn]eh|[Ee]sth|[Pp]s|[Pp]rov|[Ee]ccl|[Ii]sa|[Jj]er|[Ll]am|[Ee]zek|[Dd]an|[Oo]bad|[Hh]ab|[Zz]eph|[Hh]ag|[Zz]ech|[Mm]al|[Mm]att|[Rr]om|[Cc]or|[Gg]al|[Ee]ph|[Pp]hilip|[Cc]ol|[Tt]hes|[Tt]im|[Pp]hilem|[Hh]eb|[Pp]et|[Jj]n|[Rr]ev|[Nn]e|[Hh]el|[Mm]orm|[Mm]oro|[Aa]br|[Ss]am|[Kk]gs|[Cc]hr)\.</beforebreak>
+          <afterbreak>\s\P{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\p{Lu}\.</beforebreak>
+          <afterbreak>\s\p{Lu}\.\s[\p{Lu}$]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\p{Lu}\.\s\p{Lu}\.</beforebreak>
+          <afterbreak>\s\p{Lu}\p{L}+</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b\p{Lu}\.</beforebreak>
+          <afterbreak>\s\p{Lu}\p{L}+\s\p{Lu}\p{L}+</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[(\[][?!.]+[)\]]</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\w+[\p{Pe}\p{Po}"]*[:]+[\p{Pe}\p{Po}"]*</beforebreak>
+          <afterbreak>\s+\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?:\b(i\.?e|e\.?g|c\.?f|max|min|sel|ed|www|comp|[Vv]ols?|[Vv]s|[Vv]iz|[Aa]pprox|[Ii]ncl|est|B\.[SA])\.[,;:]?)</beforebreak>
+          <afterbreak>\s</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([UuSs]\.)</beforebreak>
+          <afterbreak>\s[KkSsAa]\.</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>\b([Uu]\.?\s*[Kk]|[Uu]\.?\s*[Ss]\.?\s*[Aa]?)\.</beforebreak>
+          <afterbreak>\s[^\p{Lu}|\p{Pi}|\p{Ps}|"]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>([0-9]+\.[0-9]+|[0-9]+\.[0-9]*|[0-9]*\.[0-9]+)</beforebreak>
+          <afterbreak>\s[^\p{Ps}\p{Pi}"'\(\[\{\p{Lu}]</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>^\s*[0-9]+\.</beforebreak>
+          <afterbreak>\s\p{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[0-9]+\.[0-9]+\.</beforebreak>
+          <afterbreak>[0-9]+\s+\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[0-9]+\.[0-9]+\.[0-9]+</beforebreak>
+          <afterbreak>\s+\P{Ll}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>^[ivxIVX]+\s*\.</beforebreak>
+          <afterbreak>\s*[\p{Pi}\p{Ps}"'\(\[\{]*\p{Lu}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[AaBb]\.</beforebreak>
+          <afterbreak>\s[CcDd]\.</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\p{Ll}\p{Lu}\p{Lt}\p{Lo}\p{Nd}]+\s*[\p{Pe}\p{Pf}\p{Po}"'"'‘’“”]*\s*[\.?!]+\s*[\p{Pe}\p{Pf}\p{Po}"'"'‘’“”]*</beforebreak>
+          <afterbreak>\s+['"\p{Pi}\(]*\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[.?!]+("|'|‘|’|“|”)[.?!]+</beforebreak>
+          <afterbreak>\s+[\p{Pi}"'\(\[\{&lt;]*\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[.!?]?['"\p{Pf}\p{Pe}]?\s*(\u2026|\.\s*\.\s*\.\s*)|(\u2026|\.\s*\.\s*\.)\s*[;.!?]?['"\p{Pf}\p{Pe}]?</beforebreak>
+          <afterbreak>\s*[\p{Pi}\p{Ps}\(\[\{&lt;]*\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\p{Ll}{2,}[.?!][\p{Pe}\p{Pf}"']{0,3}[0-9]{1,2}</beforebreak>
+          <afterbreak>\s\s?\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\p{Ll}{2,}[\p{Pe}\p{Pf}"']{0,3}[.!?][0-9]{1,2}</beforebreak>
+          <afterbreak>\s\s?\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[.?!][\s\p{Pe}\p{Pf}\]\}\)]*</beforebreak>
+          <afterbreak>\u2026</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\u2026</beforebreak>
+          <afterbreak>\s*[\[\{\(]+\s*</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>\u2026\s*[\]\}\)]+</beforebreak>
+          <afterbreak>\s*</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[.?!]['"\p{Pe}\p{Pf}]*</beforebreak>
+          <afterbreak>\s*[\p{Pi}\p{Ps}\[\{\(]([1-5] )?\p{Lu}</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[.?!][\p{Pe}\p{Pf}"']*\s*</beforebreak>
+          <afterbreak>©\s*[0-9]{4}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>[?!][)\]]</beforebreak>
+          <afterbreak>\s*\p{L}</afterbreak>
+        </rule>
+        <rule break="no">
+          <beforebreak>^([0-9.]+|[ivx.]+|[a-z.]+)</beforebreak>
+          <afterbreak/>
+        </rule>
+        <rule break="no">
+          <beforebreak>(?i)(https?|ftp)://[^\s/$.?#].[^\s]*\?</beforebreak>
+          <afterbreak>[^\s]+</afterbreak>
+        </rule>
+        <rule break="yes">
+          <beforebreak>[\n]+</beforebreak>
+          <afterbreak/>
+        </rule>
+      </languagerule>
+    </languagerules>
+    <maprules>
+      <languagemap languagepattern="[Ee][Nn].*" languagerulename="English"/>
+      <languagemap languagepattern="[Dd][Ee].*" languagerulename="German"/>
+      <languagemap languagepattern="[Ff][Rr].*" languagerulename="French"/>
+      <languagemap languagepattern="[Ee][Ss].*" languagerulename="Spanish"/>
+      <languagemap languagepattern="[Ii][Tt].*" languagerulename="Italian"/>
+      <languagemap languagepattern="[Pp][Tt].*" languagerulename="Portuguese"/>
+      <languagemap languagepattern="[Nn][Ll].*" languagerulename="Dutch"/>
+      <languagemap languagepattern="[Pp][Ll].*" languagerulename="Polish"/>
+      <languagemap languagepattern="[Rr][Uu].*" languagerulename="Russian"/>
+      <languagemap languagepattern="[Jj][Aa].*" languagerulename="Japanese"/>
+      <languagemap languagepattern="[Zz][Hh].*" languagerulename="Chinese"/>
+      <languagemap languagepattern="[Aa][Rr].*" languagerulename="Arabic"/>
+      <languagemap languagepattern=".*" languagerulename="Default"/>
+    </maprules>
+  </body>
+</srx>
