@@ -328,4 +328,45 @@ describe("Bifolio Billing Worker", () => {
     assert.equal(st.revoked, true);
     assert.equal(st.status, "canceled");
   });
+
+  it("enforces livemode matching on webhook events and reflects ALLOWED_ORIGIN CORS", async () => {
+    const liveEnv = makeEnv({
+      STRIPE_KEY: "rk_live_test_guard_check",
+      ALLOW_LIVE_STRIPE: "1",
+      ALLOWED_ORIGIN: "https://bifolio.io,https://huckcity.github.io",
+    });
+
+    const healthReq = new Request("http://127.0.0.1:8787/health", {
+      headers: { origin: "https://bifolio.io" },
+    });
+    const healthRes = await handleRequest(healthReq, liveEnv);
+    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.headers.get("access-control-allow-origin"), "https://bifolio.io");
+    const hBody = (await healthRes.json()) as { mode: string };
+    assert.equal(hBody.mode, "live");
+
+    // Test-mode webhook event must be rejected on a live worker
+    const testEventOnLive = {
+      id: "evt_livemode_mismatch_1",
+      type: "checkout.session.completed",
+      livemode: false,
+      data: { object: { id: "cs_test_1", payment_status: "paid" } },
+    };
+    const rBad = await handleRequest(await signedWebhookRequest(testEventOnLive), liveEnv);
+    assert.equal(rBad.status, 400);
+    const badBody = (await rBad.json()) as { error: string };
+    assert.match(badBody.error, /test-mode/i);
+
+    // Live-mode webhook event must be rejected on a sandbox worker
+    const liveEventOnSandbox = {
+      id: "evt_livemode_mismatch_2",
+      type: "checkout.session.completed",
+      livemode: true,
+      data: { object: { id: "cs_live_1", payment_status: "paid" } },
+    };
+    const rBad2 = await handleRequest(await signedWebhookRequest(liveEventOnSandbox), makeEnv());
+    assert.equal(rBad2.status, 400);
+    const badBody2 = (await rBad2.json()) as { error: string };
+    assert.match(badBody2.error, /live-mode/i);
+  });
 });

@@ -25,7 +25,8 @@ pub use features::{
     check_seat_limit, check_segment_limit, default_features_for_tier, parse_tier,
 };
 pub use keyring::{
-    DEV_KEY_ID, DEV_PUBLIC_KEY_BYTES, DEV_PUBLIC_KEY_HEX, KeyRing, decode_hex_32, encode_hex_32,
+    DEV_KEY_ID, DEV_PUBLIC_KEY_BYTES, DEV_PUBLIC_KEY_HEX, KeyRing, PROD_KEY_ID,
+    PROD_PUBLIC_KEY_BYTES, PROD_PUBLIC_KEY_HEX, decode_hex_32, encode_hex_32,
     parse_signing_key_hex, parse_verifying_key_hex,
 };
 pub use revocation::{RevocationEntry, RevocationHook, RevocationList};
@@ -724,11 +725,18 @@ mod tests {
     }
 
     #[test]
-    fn hex_key_roundtrip_matches_dev_constant() {
+    fn hex_key_roundtrip_matches_dev_and_prod_constants() {
         let signing = parse_signing_key_hex(&"00".repeat(32)).expect("parse dev seed");
         let pub_hex = encode_hex_32(signing.verifying_key().as_bytes());
         assert_eq!(pub_hex, DEV_PUBLIC_KEY_HEX);
         let parsed_vk = parse_verifying_key_hex(&pub_hex).expect("parse pub hex");
         assert_eq!(parsed_vk.as_bytes(), &DEV_PUBLIC_KEY_BYTES);
+
+        let prod_vk = parse_verifying_key_hex(PROD_PUBLIC_KEY_HEX).expect("parse prod pub hex");
+        assert_eq!(prod_vk.as_bytes(), &PROD_PUBLIC_KEY_BYTES);
+        assert_eq!(encode_hex_32(prod_vk.as_bytes()), PROD_PUBLIC_KEY_HEX);
+
+        let default_ring = KeyRing::default();
+        assert_eq!(default_ring.get(PROD_KEY_ID), Some(&prod_vk));
     }
 }

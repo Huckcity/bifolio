@@ -85,11 +85,16 @@ export const PLAN_CATALOG: Record<PaidTier, PlanSpec> = {
 
 export interface WorkerEnv {
   STRIPE_KEY?: string;
+  /** Alias for STRIPE_KEY (supported for operational parity). */
+  STRIPE_SECRET_KEY?: string;
   STRIPE_CONTEXT?: string;
+  STRIPE_VERSION?: string;
   STRIPE_API?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   ALLOW_LIVE_STRIPE?: string;
   ED25519_PRIVATE_KEY_HEX?: string;
+  /** Alias for ED25519_PRIVATE_KEY_HEX (supported for operational parity). */
+  BIFOLIO_ED25519_PRIVATE_KEY?: string;
   LICENCE_KEY_ID?: string;
   STRIPE_PRICE_PRO?: string;
   STRIPE_PRICE_TEAM?: string;
@@ -97,6 +102,7 @@ export interface WorkerEnv {
   /** Optional JSON map of payment_link_id or price_id -> "pro" | "team" | "site". */
   PLANS?: string;
   PUBLIC_BASE_URL?: string;
+  ALLOWED_ORIGIN?: string;
   BILLING_PORTAL_URL?: string;
   RESEND_EMAIL_WEBHOOK?: string;
   LICENCE_STORE?: KvLike;
@@ -105,6 +111,14 @@ export interface WorkerEnv {
   __memoryStore?: StorageBackend;
   /** Optional injected fetch override for unit tests. */
   __fetch?: typeof fetch;
+}
+
+function resolveStripeKey(env: WorkerEnv): string {
+  return (env.STRIPE_KEY ?? env.STRIPE_SECRET_KEY ?? "").trim();
+}
+
+function resolveEd25519SeedHex(env: WorkerEnv): string {
+  return (env.ED25519_PRIVATE_KEY_HEX ?? env.BIFOLIO_ED25519_PRIVATE_KEY ?? "").trim();
 }
 
 const DEFAULT_DEV_STORE = new MemoryStorageBackend();
@@ -118,7 +132,7 @@ export function isLiveStripeKey(key: string | undefined): boolean {
 }
 
 export function assertStripeKeyAllowed(env: WorkerEnv): void {
-  const key = (env.STRIPE_KEY ?? "").trim();
+  const key = resolveStripeKey(env);
   if (isLiveStripeKey(key) && env.ALLOW_LIVE_STRIPE !== "1") {
     throw new HttpError(
       403,
@@ -136,17 +150,37 @@ export class HttpError extends Error {
   }
 }
 
-function jsonResponse(payload: unknown, status: number = 200): Response {
-  return new Response(JSON.stringify(payload, null, 2), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      "access-control-allow-origin": "*",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type, stripe-signature",
-    },
-  });
+function resolveCorsOrigin(request: Request | undefined, env: WorkerEnv | undefined): string {
+  const configured = (env?.ALLOWED_ORIGIN || "").trim();
+  if (!configured || configured === "*") return "*";
+  const allowed = configured
+    .split(",")
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  if (allowed.length === 0) return "*";
+  const reqOrigin = request?.headers.get("origin")?.trim().replace(/\/+$/, "");
+  if (reqOrigin && allowed.includes(reqOrigin)) {
+    return reqOrigin;
+  }
+  return allowed[0];
+}
+
+function jsonResponse(
+  payload: unknown,
+  status: number = 200,
+  corsOrigin: string = "*",
+): Response {
+  const headers: Record<string, string> = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "access-control-allow-origin": corsOrigin,
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "content-type, stripe-signature",
+  };
+  if (corsOrigin !== "*") {
+    headers.vary = "Origin";
+  }
+  return new Response(JSON.stringify(payload, null, 2), { status, headers });
 }
 
 function htmlResponse(html: string, status: number = 200): Response {
@@ -229,7 +263,7 @@ async function stripeRequest<T>(
 ): Promise<T> {
   assertStripeKeyAllowed(env);
   const apiBase = (env.STRIPE_API || "https://api.stripe.com").replace(/\/+$/, "");
-  const stripeKey = (env.STRIPE_KEY || "").trim();
+  const stripeKey = resolveStripeKey(env);
   if (!stripeKey) {
     throw new HttpError(500, "STRIPE_KEY is not configured");
   }
@@ -239,6 +273,9 @@ async function stripeRequest<T>(
   };
   if (env.STRIPE_CONTEXT && env.STRIPE_CONTEXT.trim()) {
     headers["Stripe-Context"] = env.STRIPE_CONTEXT.trim();
+    headers["Stripe-Version"] = (env.STRIPE_VERSION || "2025-08-27.basil").trim();
+  } else if (env.STRIPE_VERSION && env.STRIPE_VERSION.trim()) {
+    headers["Stripe-Version"] = env.STRIPE_VERSION.trim();
   }
 
   let body: string | undefined;
@@ -313,7 +350,7 @@ async function mintLicenceRecord(
     status?: "active" | "past_due" | "canceled";
   },
 ): Promise<LicenceRecord> {
-  const privateSeedHex = (env.ED25519_PRIVATE_KEY_HEX || "").trim();
+  const privateSeedHex = resolveEd25519SeedHex(env);
   if (!privateSeedHex) {
     throw new HttpError(500, "ED25519_PRIVATE_KEY_HEX is not configured");
   }
@@ -459,7 +496,7 @@ async function fulfillCheckoutSession(
 
   const { customerId, subscriptionId, expiresAtIso, email, org } = extractSessionIds(session);
   let resolvedExpires = expiresAtIso;
-  if (!resolvedExpires && subscriptionId && env.STRIPE_KEY) {
+  if (!resolvedExpires && subscriptionId && resolveStripeKey(env)) {
     try {
       const sub = await stripeRequest<{ current_period_end?: number }>(
         env,
@@ -554,7 +591,7 @@ async function handleCheckoutRoute(request: Request, env: WorkerEnv): Promise<Re
   const successUrl =
     typeof body.success_url === "string" && body.success_url.trim()
       ? body.success_url.trim()
-      : `${baseUrl}/claim?session_id={CHECKOUT_SESSION_ID}`;
+      : `${baseUrl}/#/success?session_id={CHECKOUT_SESSION_ID}`;
   const cancelUrl =
     typeof body.cancel_url === "string" && body.cancel_url.trim()
       ? body.cancel_url.trim()
@@ -615,11 +652,17 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
     throw new HttpError(400, `Webhook signature verification failed: ${verification.error}`);
   }
 
-  let event: { id?: string; type?: string; data?: { object?: Record<string, unknown> } };
+  let event: {
+    id?: string;
+    type?: string;
+    livemode?: boolean;
+    data?: { object?: Record<string, unknown> };
+  };
   try {
     event = JSON.parse(rawBody) as {
       id?: string;
       type?: string;
+      livemode?: boolean;
       data?: { object?: Record<string, unknown> };
     };
   } catch {
@@ -628,6 +671,16 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
 
   if (!event.id || !event.type || !event.data?.object) {
     throw new HttpError(400, "Malformed Stripe event envelope");
+  }
+
+  if (typeof event.livemode === "boolean") {
+    const workerLive = isLiveStripeKey(resolveStripeKey(env));
+    if (workerLive && !event.livemode) {
+      throw new HttpError(400, "Refusing test-mode Stripe webhook event on live worker");
+    }
+    if (!workerLive && event.livemode) {
+      throw new HttpError(400, "Refusing live-mode Stripe webhook event on sandbox worker");
+    }
   }
 
   const repo = getRepository(env);
@@ -947,7 +1000,7 @@ async function handleClaimPage(url: URL, env: WorkerEnv): Promise<Response> {
   const repo = getRepository(env);
   const record = await resolveOrFetchBySessionId(env, repo, sessionId);
   const keyText = record.active ? record.licence_key : "LICENCE REVOKED / CANCELED";
-  const portalUrl = env.BILLING_PORTAL_URL || "https://billing.stripe.com/p/login/3cI3cwcS0c3Lbc5ceh9fW00";
+  const portalUrl = env.BILLING_PORTAL_URL || "https://billing.stripe.com/p/login/5kQdR9eR6fX66zY2X83Ru00";
 
   return htmlResponse(
     `<!doctype html>
@@ -992,8 +1045,19 @@ async function handleClaimPage(url: URL, env: WorkerEnv): Promise<Response> {
 }
 
 export async function handleRequest(request: Request, env: WorkerEnv): Promise<Response> {
+  const corsOrigin = resolveCorsOrigin(request, env);
+  const withCors = (res: Response): Response => {
+    if (corsOrigin === "*" || !res.headers.has("access-control-allow-origin")) {
+      return res;
+    }
+    const headers = new Headers(res.headers);
+    headers.set("access-control-allow-origin", corsOrigin);
+    headers.set("vary", "Origin");
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  };
+
   if (request.method === "OPTIONS") {
-    return jsonResponse({ ok: true }, 204);
+    return jsonResponse({ ok: true }, 204, corsOrigin);
   }
 
   const url = new URL(request.url);
@@ -1001,52 +1065,57 @@ export async function handleRequest(request: Request, env: WorkerEnv): Promise<R
 
   try {
     if (request.method === "GET" && path === "/health") {
-      const live = isLiveStripeKey(env.STRIPE_KEY);
-      return jsonResponse({
-        ok: true,
-        service: "bifolio-billing-worker",
-        mode: live ? "live" : "sandbox",
-        live_guard_enforced: env.ALLOW_LIVE_STRIPE !== "1",
-        key_id: (env.LICENCE_KEY_ID || "dev-1").trim(),
-        plans: Object.values(PLAN_CATALOG).map((p) => ({
-          tier: p.tier,
-          annual_price_gbp: p.annualPriceGbp,
-          seats: p.seats,
-        })),
-      });
+      const live = isLiveStripeKey(resolveStripeKey(env));
+      return jsonResponse(
+        {
+          ok: true,
+          service: "bifolio-billing-worker",
+          mode: live ? "live" : "sandbox",
+          live_guard_enforced: env.ALLOW_LIVE_STRIPE !== "1",
+          key_id: (env.LICENCE_KEY_ID || "dev-1").trim(),
+          kv_bound: Boolean(env.LICENCE_STORE),
+          plans: Object.values(PLAN_CATALOG).map((p) => ({
+            tier: p.tier,
+            annual_price_gbp: p.annualPriceGbp,
+            seats: p.seats,
+          })),
+        },
+        200,
+        corsOrigin,
+      );
     }
 
     if (request.method === "POST" && path === "/api/checkout") {
-      return await handleCheckoutRoute(request, env);
+      return withCors(await handleCheckoutRoute(request, env));
     }
 
     if (request.method === "POST" && path === "/api/webhook") {
-      return await handleWebhookRoute(request, env);
+      return withCors(await handleWebhookRoute(request, env));
     }
 
     if (request.method === "GET" && path === "/api/licence/retrieve") {
-      return await handleRetrieveRoute(url, env);
+      return withCors(await handleRetrieveRoute(url, env));
     }
 
     if (request.method === "GET" && path === "/api/licence/status") {
-      return await handleStatusRoute(url, env);
+      return withCors(await handleStatusRoute(url, env));
     }
 
     if (request.method === "POST" && path === "/api/licence/resend") {
-      return await handleResendRoute(request, env);
+      return withCors(await handleResendRoute(request, env));
     }
 
     if (request.method === "GET" && path === "/claim") {
       return await handleClaimPage(url, env);
     }
 
-    return jsonResponse({ ok: false, error: `Not found: ${request.method} ${path}` }, 404);
+    return jsonResponse({ ok: false, error: `Not found: ${request.method} ${path}` }, 404, corsOrigin);
   } catch (err) {
     if (err instanceof HttpError) {
-      return jsonResponse({ ok: false, error: err.message }, err.status);
+      return jsonResponse({ ok: false, error: err.message }, err.status, corsOrigin);
     }
     const msg = err instanceof Error ? err.message : String(err);
-    return jsonResponse({ ok: false, error: msg }, 500);
+    return jsonResponse({ ok: false, error: msg }, 500, corsOrigin);
   }
 }
 

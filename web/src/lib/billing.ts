@@ -21,12 +21,44 @@ export interface RetrievedLicence {
   message?: string;
 }
 
+export const DEFAULT_WORKER_URL = "https://licence.bifolio.io";
+
+export const BILLING_PORTAL_URL =
+  "https://billing.stripe.com/p/login/5kQdR9eR6fX66zY2X83Ru00";
+
+export const LIVE_PAYMENT_LINKS: Record<PaidPlanId, string> = {
+  pro:
+    ((import.meta.env.VITE_STRIPE_PAYMENT_LINK_PRO as string | undefined) || "").trim() ||
+    "https://buy.stripe.com/bJedR96kA12ccYmcxI3Ru05",
+  team:
+    ((import.meta.env.VITE_STRIPE_PAYMENT_LINK_TEAM as string | undefined) || "").trim() ||
+    "https://buy.stripe.com/aFa3cv7oE7qA2jI0P03Ru06",
+  site:
+    ((import.meta.env.VITE_STRIPE_PAYMENT_LINK_SITE as string | undefined) || "").trim() ||
+    "https://buy.stripe.com/cNi5kDaAQeT25vU1T43Ru07",
+};
+
 export function getWorkerBaseUrl(): string {
-  const raw = (import.meta.env.VITE_WORKER_URL as string | undefined) || "";
+  const raw = (import.meta.env.VITE_WORKER_URL as string | undefined) || DEFAULT_WORKER_URL;
   return raw.trim().replace(/\/+$/, "");
 }
 
+export function getPaymentLinkUrl(plan: PaidPlanId, email?: string): string {
+  const link = LIVE_PAYMENT_LINKS[plan];
+  if (!link) return "";
+  const trimmedEmail = email?.trim();
+  if (!trimmedEmail) return link;
+  const sep = link.includes("?") ? "&" : "?";
+  return `${link}${sep}prefilled_email=${encodeURIComponent(trimmedEmail)}`;
+}
+
 export async function startCheckout(plan: PaidPlanId, email?: string): Promise<CheckoutResult> {
+  const directLink = getPaymentLinkUrl(plan, email);
+  if (directLink) {
+    window.location.assign(directLink);
+    return { ok: true, url: directLink, message: "Redirecting to Stripe Checkout." };
+  }
+
   const base = getWorkerBaseUrl();
   if (!base) {
     return {
@@ -44,7 +76,7 @@ export async function startCheckout(plan: PaidPlanId, email?: string): Promise<C
         tier: plan,
         plan,
         email: email?.trim() || undefined,
-        success_url: `${window.location.origin}/success?session_id={CHECKOUT_SESSION_ID}`,
+        success_url: `${window.location.origin}/#/success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${window.location.origin}/#pricing`,
       }),
     });
@@ -138,6 +170,7 @@ export async function retrieveLicenceBySession(sessionId: string): Promise<Retri
       tier?: string;
       seats?: number;
       email?: string;
+      holder_email?: string;
       expires_at?: string;
       error?: string;
     };
@@ -148,7 +181,7 @@ export async function retrieveLicenceBySession(sessionId: string): Promise<Retri
         licenceKey: key,
         tier: data.tier,
         seats: data.seats,
-        email: data.email,
+        email: data.holder_email || data.email,
         expiresAt: data.expires_at,
       };
     }

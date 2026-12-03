@@ -1,25 +1,36 @@
 name = "bifolio-billing-worker"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
-workers_dev = true
+account_id = "e94a36090777d8eea8968737e7c9ffe8"
+workers_dev = false
+
+routes = [
+  { pattern = "licence.bifolio.io", custom_domain = true }
+]
+
+[observability]
+enabled = true
 
 [vars]
 STRIPE_API = "https://api.stripe.com"
-LICENCE_KEY_ID = "dev-1"
+STRIPE_CONTEXT = "acct_1UMSZOI9ym0eRrS2"
+STRIPE_VERSION = "2025-08-27.basil"
+LICENCE_KEY_ID = "prod-2026-1"
 PUBLIC_BASE_URL = "https://bifolio.io"
-BILLING_PORTAL_URL = "https://billing.stripe.com/p/login/3cI3cwcS0c3Lbc5ceh9fW00"
-ALLOW_LIVE_STRIPE = "0"
+ALLOWED_ORIGIN = "https://bifolio.io,https://www.bifolio.io,https://huckcity.github.io"
+BILLING_PORTAL_URL = "https://billing.stripe.com/p/login/5kQdR9eR6fX66zY2X83Ru00"
+ALLOW_LIVE_STRIPE = "1"
+STRIPE_PRICE_PRO = "price_1UidQUI9ym0eRrS26e7S7gJc"
+STRIPE_PRICE_TEAM = "price_1UidQWI9ym0eRrS2g1BNGBcA"
+STRIPE_PRICE_SITE = "price_1UidQYI9ym0eRrS2DRmxInM7"
+PLANS = '{"plink_1UidQVI9ym0eRrS2q8oaJL8n":"pro","plink_1UidQXI9ym0eRrS2AOOIwRrO":"team","plink_1UidQZI9ym0eRrS2vAKo8z6E":"site"}'
 
-# Bind KV namespace in Cloudflare before live deploy:
-# [[kv_namespaces]]
-# binding = "LICENCE_STORE"
-# id = "<kv-namespace-id>"
-#
+[[kv_namespaces]]
+binding = "LICENCE_STORE"
+id = "0ae7528944094ab3b631dfdf78c65bed"
+
 # Secrets configured via `wrangler secret put` (NEVER committed to git):
-# - STRIPE_KEY                 (sk_test_... in sandbox; live requires explicit ALLOW_LIVE_STRIPE=1)
-# - STRIPE_WEBHOOK_SECRET      (whsec_...)
-# - ED25519_PRIVATE_KEY_HEX    (64-char hex 32-byte Ed25519 seed)
-# - STRIPE_PRICE_PRO           (price_... GBP 29000/yr licensed)
-# - STRIPE_PRICE_TEAM          (price_... GBP 99000/yr licensed)
-# - STRIPE_PRICE_SITE          (price_... GBP 390000/yr licensed)
+# - STRIPE_KEY                 (live key; guarded by ALLOW_LIVE_STRIPE=1)
+# - STRIPE_WEBHOOK_SECRET      (whsec_... for we_1UidQiI9ym0eRrS23wxRnYr9)
+# - ED25519_PRIVATE_KEY_HEX    (64-char hex 32-byte Ed25519 seed for key_id=prod-2026-1)
 # - RESEND_EMAIL_WEBHOOK       (optional transactional email bridge)

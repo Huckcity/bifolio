@@ -5,6 +5,19 @@ use std::collections::BTreeMap;
 use bifolio_core::{BifolioError, Result};
 use ed25519_dalek::{SigningKey, VerifyingKey};
 
+/// Production Ed25519 key identifier embedded for live commercial licence verification.
+pub const PROD_KEY_ID: &str = "prod-2026-1";
+
+/// Production Ed25519 verifying public key bytes (`prod-2026-1`).
+pub const PROD_PUBLIC_KEY_BYTES: [u8; 32] = [
+    0xde, 0x73, 0x75, 0x30, 0xec, 0xa8, 0xff, 0xa1, 0x8c, 0xb0, 0xcf, 0x30, 0x90, 0xda, 0xca, 0x43,
+    0x1c, 0x77, 0xe0, 0x3c, 0x08, 0xce, 0xff, 0x82, 0x42, 0x58, 0x99, 0x5a, 0x17, 0xb1, 0xef, 0xc4,
+];
+
+/// Hex representation of `PROD_PUBLIC_KEY_BYTES`.
+pub const PROD_PUBLIC_KEY_HEX: &str =
+    "de737530eca8ffa18cb0cf3090daca431c77e03c08ceff824258995a17b1efc4";
+
 /// Default key identifier embedded for local development and sandbox verification.
 pub const DEV_KEY_ID: &str = "dev-1";
 
@@ -82,9 +95,15 @@ pub struct KeyRing {
 impl Default for KeyRing {
     fn default() -> Self {
         let mut ring = Self::new();
-        let dev_vk =
-            VerifyingKey::from_bytes(&DEV_PUBLIC_KEY_BYTES).expect("valid embedded Ed25519 key");
-        ring.insert(DEV_KEY_ID, dev_vk);
+        let prod_vk = VerifyingKey::from_bytes(&PROD_PUBLIC_KEY_BYTES)
+            .expect("valid embedded production Ed25519 key");
+        ring.insert(PROD_KEY_ID, prod_vk);
+        #[cfg(any(test, debug_assertions))]
+        {
+            let dev_vk = VerifyingKey::from_bytes(&DEV_PUBLIC_KEY_BYTES)
+                .expect("valid embedded development Ed25519 key");
+            ring.insert(DEV_KEY_ID, dev_vk);
+        }
         ring
     }
 }
