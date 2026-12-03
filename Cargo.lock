@@ -197,6 +197,13 @@ name = "bifolio-wasm"
 version = "0.1.0"
 dependencies = [
  "bifolio-core",
+ "bifolio-format",
+ "bifolio-icu",
+ "bifolio-lqa",
+ "bifolio-srx",
+ "quick-xml",
+ "serde",
+ "serde_json",
  "wasm-bindgen",
 ]
 

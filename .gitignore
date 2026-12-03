@@ -18,6 +18,7 @@ dist/
 build/
 pkg/
 .pnpm-store/
+*.tsbuildinfo
 
 # Secrets & local databases
 .env
