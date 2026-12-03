@@ -1,0 +1,134 @@
+name: Deploy Web Studio to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/bifolio-core/**"
+      - "crates/bifolio-format/**"
+      - "crates/bifolio-srx/**"
+      - "crates/bifolio-icu/**"
+      - "crates/bifolio-lqa/**"
+      - "crates/bifolio-wasm/**"
+      - "web/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: Build bifolio-wasm & Web Studio
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain with wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo registry & build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Determine exact wasm-bindgen version from Cargo.lock
+        id: wb
+        run: |
+          WB_VERSION="$(awk '
+            $0 == "name = \"wasm-bindgen\"" { found = 1; next }
+            found && $1 == "version" { gsub(/"/, "", $3); print $3; exit }
+          ' Cargo.lock)"
+          if [[ -z "${WB_VERSION}" ]]; then
+            echo "error: failed to determine wasm-bindgen version from Cargo.lock" >&2
+            exit 1
+          fi
+          echo "version=${WB_VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved wasm-bindgen version: ${WB_VERSION}"
+
+      - name: Cache wasm-bindgen-cli binary
+        id: wb-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/wasm-bindgen
+          key: wasm-bindgen-cli-${{ runner.os }}-${{ steps.wb.outputs.version }}
+
+      - name: Install matching wasm-bindgen-cli
+        if: steps.wb-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/wasm-bindgen
+          VER="${{ steps.wb.outputs.version }}"
+          URL="https://github.com/rustwasm/wasm-bindgen/releases/download/${VER}/wasm-bindgen-${VER}-x86_64-unknown-linux-musl.tar.gz"
+          if curl -fsSL "${URL}" -o /tmp/wasm-bindgen.tar.gz; then
+            tar -xzf /tmp/wasm-bindgen.tar.gz -C /tmp
+            cp "/tmp/wasm-bindgen-${VER}-x86_64-unknown-linux-musl/wasm-bindgen" ~/.local/wasm-bindgen/wasm-bindgen
+            chmod +x ~/.local/wasm-bindgen/wasm-bindgen
+          else
+            cargo install --locked wasm-bindgen-cli --version "${VER}" --root ~/.local/wasm-bindgen-cargo
+            cp ~/.local/wasm-bindgen-cargo/bin/wasm-bindgen ~/.local/wasm-bindgen/wasm-bindgen
+          fi
+
+      - name: Build bifolio-wasm release module
+        run: |
+          export PATH="${HOME}/.local/wasm-bindgen:${PATH}"
+          wasm-bindgen --version
+          cargo build -p bifolio-wasm --target wasm32-unknown-unknown --release
+          wasm-bindgen \
+            --target web \
+            --out-dir web/src/wasm-pkg \
+            target/wasm32-unknown-unknown/release/bifolio_wasm.wasm
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build Web Studio for GitHub Pages
+        working-directory: web
+        env:
+          VITE_BASE_PATH: /bifolio/
+        run: |
+          npm run build
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
