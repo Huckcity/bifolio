@@ -1,6 +1,6 @@
 # Bifolio Launch Drafts
 
-Ready-to-post drafts for public launch channels. Every benchmark figure below is sourced from `docs/SCOREBOARD.md` (`41e7db2`, `2026-12-03T13:20:55Z`) and every incumbent price is sourced from `docs/PICK.md`. Hold publication until operator approvals for domain registration (`bifolio.io`), live Stripe cutover, and public repository visibility are complete.
+Ready-to-post drafts for public launch channels (for operator review/posting — never auto-posted). Every benchmark figure below is sourced from `docs/SCOREBOARD.md` (`a4840a0`, `2026-12-03`) and every incumbent price is sourced from `docs/PICK.md`. Live site: `https://bifolio.io`, licence service: `https://licence.bifolio.io`.
 
 ---
 
@@ -39,10 +39,10 @@ Every engine is verified locally against external validators, reference parsers,
 Licensing and current status:
 
 - Core engines, CLI, WASM studio, and server are under BSL 1.1 (free for evaluation, open-source projects, non-commercial use, and Free-tier single-file / 500-segment browser use; converts to Apache 2.0 on 2030-12-03). Commercial tiers are Pro £290/yr (1 seat), Team £990/yr (5 seats), and Site £3,900/yr (50 seats), with unlimited words and locales. Plugins and benchmark generators are MIT.
-- Honest caveats before GA: we are still completing 1-hour continuous `cargo-fuzz` campaigns per parser, native macOS/Windows code-signing certificates are not yet provisioned, and standalone CLI wrappers for the `bifolio-sync` diff/align/review-pack crate APIs are queued for wiring into `bifolio-cli`.
+- Honest caveats before GA: we are still completing 1-hour continuous `cargo-fuzz` campaigns per parser (`#2`), the packaged Tauri desktop shell is queued for M3 (`#1`), and the VS Code extension currently ships as a `.vsix` release asset ahead of Marketplace publisher verification (`#5`). Signed/notarised macOS binaries, Azure Trusted Signing Windows binaries, and static musl Linux binaries are live on `v0.1.1`.
 
-Repository: https://github.com/Huckcity/bifolio
-Browser WASM Studio: https://huckcity.github.io/bifolio/
+Website & Browser WASM Studio: https://bifolio.io
+Repository & Releases: https://github.com/Huckcity/bifolio
 
 Happy to answer questions on XLIFF 2.1 edge cases, Myers bit-parallel fuzzy TM indexing, or CLDR 49 operand evaluation.
 
@@ -71,8 +71,9 @@ Pricing and licensing:
 - Free tier: Browser WASM studio up to 500 segments/file, single-file CLI inspect/extract, and free use for open-source / non-commercial projects under BSL 1.1 (converts to Apache 2.0 on 2030-12-03).
 - Commercial tiers with offline Ed25519 keys and zero per-word limits: Pro £290/yr (1 seat), Team £990/yr (5 seats, includes self-hosted TMS server), Site £3,900/yr (50 seats).
 
-Current limitations: native desktop packaging (Tauri shell) and code-signing certs are still ahead of GA, and binary `.sdltm`/`.sdltb` files must be exported from Trados to TMX/TBX before import.
+Current limitations: native Tauri desktop packaging is queued for M3 (`#1`), and binary `.sdltm`/`.sdltb` files must be exported from Trados to TMX/TBX before import. Signed macOS/Windows and static Linux CLI binaries are live at https://github.com/Huckcity/bifolio/releases.
 
+Browser WASM Studio & Pricing: https://bifolio.io
 Repo and full benchmark reproduction scripts: https://github.com/Huckcity/bifolio
 
 ---
@@ -97,8 +98,9 @@ A few Rust implementation details that worked well:
    - E2E pipeline: 26/26 externally validated files, 5.29x faster than Okapi `tikal`
 4. **Zero-dependency crypto/auth hygiene in `bifolio-server`:** Constant-time PBKDF2-HMAC-SHA256 (`100,000` iterations), HMAC-SHA256 bearer tokens, SQLite tenant scoping verified by 37 integration tests, and a hard startup guard refusing live Stripe keys unless `ALLOW_LIVE_STRIPE=1`.
 
-Core crates are BSL 1.1 (free for OSS, non-commercial, evaluation, and Free tier; Apache 2.0 on 2030-12-03); GitHub Action, VS Code extension, and synthetic benchmark generators are MIT. Next up before GA: 1-hour continuous `cargo-fuzz` runs per parser and wiring `bifolio-sync` diff/align/migrate commands into `bifolio-cli`.
+Core crates are BSL 1.1 (free for OSS, non-commercial, evaluation, and Free tier; Apache 2.0 on 2030-12-03); GitHub Action, VS Code extension, and synthetic benchmark generators are MIT. Next up before GA: 1-hour continuous `cargo-fuzz` runs per parser (`#2`) and the M3 Tauri desktop shell (`#1`).
 
+Website & Browser Studio: https://bifolio.io
 Repository: https://github.com/Huckcity/bifolio
 
 ---
@@ -126,5 +128,5 @@ External verification results (reproducible with `bench/fetch_corpus.sh` and `be
 
 Free for open-source projects, evaluation, single-file CLI checks, and browser WASM usage up to 500 segments/file (BSL 1.1 -> Apache 2.0 on 2030-12-03; plugins MIT). Commercial plans for teams are flat annual pricing (Pro £290/yr, Team £990/yr for 5 seats, Site £3,900/yr for 50 seats) with zero per-word limits.
 
-Repo: https://github.com/Huckcity/bifolio
-Browser Studio: https://huckcity.github.io/bifolio/
+Website & Browser Studio: https://bifolio.io
+Repo & Releases: https://github.com/Huckcity/bifolio

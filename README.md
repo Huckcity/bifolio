@@ -32,7 +32,7 @@ Incumbent prices and URLs are sourced directly from [docs/PICK.md](./docs/PICK.m
 
 | Platform | Official URL | Published Pricing | Pricing Metric | Native OS / Runtime | Git & CI LQA (SARIF) |
 |---|---|---|---|---|---|
-| **Bifolio** | `https://bifolio.io` *(domain pending registration)* | Free £0; Pro **£290/yr**; Team **£990/yr** (5 seats); Site **£3,900/yr** (50 seats) | Flat annual seat tier; unlimited words and locales; offline Ed25519 keys | Native Linux, macOS, Windows CLI + Browser WASM + single-binary Axum/SQLite server | Built-in CLI (`bifolio lqa --sarif`) + MIT GitHub Action + VS Code extension |
+| **Bifolio** | https://bifolio.io | Free £0; Pro **£290/yr**; Team **£990/yr** (5 seats); Site **£3,900/yr** (50 seats) | Flat annual seat tier; unlimited words and locales; offline Ed25519 keys | Native Linux, macOS (Developer ID signed & notarised), Windows (Azure Trusted Signing) CLI + Browser WASM + single-binary Axum/SQLite server | Built-in CLI (`bifolio lqa --sarif`) + MIT GitHub Action + VS Code extension (`.vsix`) |
 | **RWS Trados Studio** | https://www.trados.com | Freelance **~$408/yr** (£34–£38/mo annual); Professional **~$3,435+** commercial; Team/Enterprise: contact sales | Per-seat desktop/cloud subscription + major upgrade fees | Windows desktop (VM required on macOS/Linux) | Requires external scripts or paid add-ons |
 | **memoQ** | https://www.memoq.com | translator pro **€396 / $436/yr**; memoQ TMS/Server: contact sales | Per-seat annual subscription; server/team quote | Windows desktop (VM required on macOS/Linux) | Server API / custom scripts |
 | **Phrase TMS** | https://phrase.com/pricing | Freelancer ~$27/mo; **Team $1,245/mo** (annual, ~2.5M processed words/yr); Business/Enterprise: contact sales | Processed words + Strings seats + tier gates | Cloud web SaaS | API / CLI sync |
@@ -160,9 +160,11 @@ Bifolio uses predictable annual seat tiers with offline Ed25519 licence verifica
 | Tier | Annual Price | Seats & Delivery | Included Capabilities |
 |---|---:|---|---|
 | **Free** | **£0** | No account required | Browser WASM XLIFF/PO/ICU/Fluent studio and checker (up to 500 segments/file), CLI single-file inspect/extract/check, open-source and non-commercial use |
-| **Pro Seat** | **£290/yr** | 1 seat; Ed25519 offline licence key | Unlimited segments per file, offline SQLite TMX/TBX fuzzy and leverage engine, SDLXLIFF/MQXLIFF migration, batch CI LQA gate with MQM and SARIF 2.1.0 output |
-| **Team** | **£990/yr** | 5 seats; unlimited words and locales | Self-hosted or hosted Web CAT & TMS workbench (`bifolio-server`), shared TM and glossaries, bilingual review packs, GitHub Action PR checks |
-| **Site / Enterprise** | **£3,900/yr** | 50 seats; self-serve; unlimited words and locales | SSO configuration hooks and tenant audit logs, organization-wide shared TM/TBX deployment, commercial SDK and API engine licence |
+| **Pro Seat** | **£290/yr** | 1 seat; Ed25519 offline licence key ([Buy Pro](https://buy.stripe.com/bJedR96kA12ccYmcxI3Ru05)) | Unlimited segments per file, offline SQLite TMX/TBX fuzzy and leverage engine, SDLXLIFF/MQXLIFF migration, batch CI LQA gate with MQM and SARIF 2.1.0 output |
+| **Team** | **£990/yr** | 5 seats; unlimited words and locales ([Buy Team](https://buy.stripe.com/aFa3cv7oE7qA2jI0P03Ru06)) | Self-hosted or hosted Web CAT & TMS workbench (`bifolio-server`), shared TM and glossaries, bilingual review packs, GitHub Action PR checks |
+| **Site / Enterprise** | **£3,900/yr** | 50 seats; self-serve; unlimited words and locales ([Buy Site](https://buy.stripe.com/cNi5kDaAQeT25vU1T43Ru07)) | SSO configuration hooks and tenant audit logs, organization-wide shared TM/TBX deployment, commercial SDK and API engine licence |
+
+Manage existing subscriptions and invoices via the [Stripe Customer Portal](https://billing.stripe.com/p/login/5kQdR9eR6fX66zY2X83Ru00). Live Web Studio and licence retrieval run at [https://bifolio.io](https://bifolio.io) and `https://licence.bifolio.io`.
 
 ---
 
@@ -170,7 +172,7 @@ Bifolio uses predictable annual seat tiers with offline Ed25519 licence verifica
 
 Bifolio is published by **ALGD LTD** (Company No. `NI744090`, 121 Glencam Road, Omagh, Tyrone, BT79 7HB, United Kingdom) under a dual-scope license structure:
 
-- **Core engines, CLI, WASM studio, TMS server, web studio, and billing worker:** Business Source License 1.1 ([LICENSE](./LICENSE)). Free for evaluation, open-source projects, non-commercial use, and Free-tier single-file / 500-segment browser usage. Automatically converts to **Apache License 2.0** on **2030-12-03**. Commercial production licences are available self-serve at `https://bifolio.io`.
+- **Core engines, CLI, WASM studio, TMS server, web studio, and billing worker:** Business Source License 1.1 ([LICENSE](./LICENSE)). Free for evaluation, open-source projects, non-commercial use, and Free-tier single-file / 500-segment browser usage. Automatically converts to **Apache License 2.0** on **2030-12-03**. Commercial production licences are available self-serve at [https://bifolio.io](https://bifolio.io).
 - **GitHub Action (`plugins/github-action/`), VS Code extension (`plugins/vscode/`), and synthetic benchmark generators (`bench/gen_lqa_corpus.py`):** MIT License ([LICENSE-MIT-PLUGINS](./LICENSE-MIT-PLUGINS)).
 
 ---
@@ -188,10 +190,8 @@ Bifolio is published by **ALGD LTD** (Company No. `NI744090`, 121 Glencam Road, 
 
 ## Current Limitations
 
-The following items are not yet live or remain scheduled ahead of general availability (GA):
+The following items remain scheduled ahead of general availability (GA):
 
-1. **Domain registration (`bifolio.io`):** RDAP and `whois` checks confirm `bifolio.io` is unregistered; domain purchase awaits operator approval.
-2. **Live Stripe billing cutover:** Checkout, webhook fulfillment, Ed25519 key issuance, upgrade, and revocation have been verified end-to-end against the ALGD Tests Stripe sandbox (`acct_1UKdiKRCupACf0ZE`) using test card `4242`. Live Stripe products, prices, payment links, and webhook endpoints await operator approval; the server and worker refuse live Stripe keys unless `ALLOW_LIVE_STRIPE=1` is explicitly set.
-3. **Native binary code signing:** Release workflows build unsigned binaries for Linux, macOS, and Windows; Apple Developer notarization and Windows Authenticode / Azure Trusted Signing certificates are not yet provisioned.
-4. **M3 Tauri desktop shell:** Bifolio currently ships as a native CLI, browser WASM studio, and self-hosted Web CAT/TMS server. A packaged Tauri desktop shell is deferred to a later release.
-5. **Continuous pre-GA parser fuzzing:** An 8-target libFuzzer campaign (90s/target, 3,636,679 clean post-fix executions, 0 crashes/OOMs) is complete; extended 1-hour continuous runs per parser are scheduled before GA sign-off.
+1. **M3 Tauri desktop shell (`#1`):** Bifolio currently ships as signed native CLI binaries (macOS Developer ID + Apple notarisation, Windows Azure Trusted Signing, static Linux musl), a zero-install browser WASM studio at [https://bifolio.io](https://bifolio.io), and a self-hosted Web CAT/TMS server (`bifolio-server`). A packaged Tauri desktop shell is queued for M3.
+2. **Continuous pre-GA parser fuzzing (`#2`):** An 8-target libFuzzer campaign (90s/target, 3,636,679 clean post-fix executions, 0 crashes/OOMs) is complete; extended 1-hour continuous runs per parser are scheduled before GA sign-off.
+3. **Marketplace listings (`#5`):** The MIT VS Code extension ships as a packaged `.vsix` on GitHub Releases (`bifolio-vscode-v*.vsix`) and the MIT GitHub Action is usable via `Huckcity/bifolio/plugins/github-action@v0.1.1`; public Visual Studio Marketplace and GitHub Marketplace store listings are pending publisher verification.

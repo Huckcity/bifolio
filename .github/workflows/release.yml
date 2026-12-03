@@ -75,6 +75,108 @@ jobs:
         if: "!startsWith(matrix.os, 'ubuntu-')"
         run: cargo build --release --bin bifolio --target ${{ matrix.target }}
 
+      - name: Sign and notarise macOS CLI binary
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MAC_CSC_LINK:-}" ] || [ -z "${MAC_CSC_PASSWORD:-}" ]; then
+            echo "::notice::MAC_CSC_LINK not set; skipping macOS code signing and notarisation (unsigned build)."
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="${RUNNER_TEMP}/bifolio-signing.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          CERT_PATH="${RUNNER_TEMP}/developer_id.p12"
+
+          echo "${MAC_CSC_LINK}" | base64 --decode > "${CERT_PATH}"
+          security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security import "${CERT_PATH}" -P "${MAC_CSC_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security list-keychains -d user -s "${KEYCHAIN_PATH}" login.keychain-db
+
+          IDENTITY="$(security find-identity -v -p codesigning "${KEYCHAIN_PATH}" | awk -F'"' '/Developer ID Application/{print $2; exit}')"
+          if [ -z "${IDENTITY}" ]; then
+            echo "::error::No Developer ID Application signing identity found in imported certificate."
+            exit 1
+          fi
+
+          BIN="target/${{ matrix.target }}/release/bifolio"
+          codesign --force --options runtime --timestamp --sign "${IDENTITY}" "${BIN}"
+          codesign --verify --strict --verbose=2 "${BIN}"
+
+          if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+            NOTARY_ZIP="${RUNNER_TEMP}/bifolio-notary.zip"
+            ditto -c -k --keepParent "${BIN}" "${NOTARY_ZIP}"
+            xcrun notarytool submit "${NOTARY_ZIP}" \
+              --apple-id "${APPLE_ID}" \
+              --password "${APPLE_APP_PASSWORD}" \
+              --team-id "${APPLE_TEAM_ID}" \
+              --wait
+            rm -f "${NOTARY_ZIP}"
+            echo "macOS: signed with ${IDENTITY} and notarised."
+          else
+            echo "::notice::Apple notarisation credentials not fully set; binary is Developer ID signed but not notarised."
+          fi
+
+      - name: Clean up temporary macOS signing keychain
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          security delete-keychain "${RUNNER_TEMP}/bifolio-signing.keychain-db" 2>/dev/null || true
+          rm -f "${RUNNER_TEMP}/developer_id.p12" "${RUNNER_TEMP}/bifolio-notary.zip"
+
+      - name: Check Windows Azure Trusted Signing configuration
+        id: win-sign-check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          TRUSTED_SIGNING_ACCOUNT: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
+          TRUSTED_SIGNING_ENDPOINT: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
+          TRUSTED_SIGNING_PROFILE: ${{ vars.TRUSTED_SIGNING_PROFILE }}
+        run: |
+          if ($env:AZURE_CLIENT_SECRET -and $env:TRUSTED_SIGNING_ACCOUNT -and $env:TRUSTED_SIGNING_ENDPOINT -and $env:TRUSTED_SIGNING_PROFILE) {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            Write-Host "::notice::AZURE_CLIENT_SECRET / TRUSTED_SIGNING_* not set; skipping Windows Azure Trusted Signing (unsigned build)."
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Sign Windows CLI binary (Azure Trusted Signing)
+        if: runner.os == 'Windows' && steps.win-sign-check.outputs.enabled == 'true'
+        uses: azure/trusted-signing-action@v0.5.11
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.TRUSTED_SIGNING_PROFILE }}
+          files-folder: target/${{ matrix.target }}/release
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify Windows Authenticode signature
+        if: runner.os == 'Windows' && steps.win-sign-check.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature "target/${{ matrix.target }}/release/bifolio.exe"
+          $sig | Format-List
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode signature verification failed: $($sig.Status) ($($sig.StatusMessage))"
+          }
+
       - name: Package Unix archive
         if: matrix.archive == 'tar.gz'
         shell: bash
@@ -97,9 +199,34 @@ jobs:
           name: bifolio-${{ matrix.target }}
           path: bifolio-${{ github.ref_name }}-${{ matrix.target }}.${{ matrix.archive }}
 
+  build-vscode:
+    name: Package VS Code Extension (.vsix)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Compile and package VSIX
+        working-directory: plugins/vscode
+        run: |
+          npm install --no-audit --no-fund --no-package-lock
+          npm run compile
+          npx --yes @vscode/vsce package --no-dependencies --out "../../bifolio-vscode-${{ github.ref_name }}.vsix"
+
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bifolio-vscode
+          path: bifolio-vscode-${{ github.ref_name }}.vsix
+
   publish-release:
     name: Publish GitHub Release
-    needs: build-binaries
+    needs: [build-binaries, build-vscode]
     runs-on: ubuntu-latest
 
     steps:
