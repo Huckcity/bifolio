@@ -1,0 +1,15 @@
+[package]
+name = "bifolio-licence"
+description = "Offline Ed25519 licence signing, verification, and tier enforcement for Bifolio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bifolio-core = { workspace = true }
+
+[lints]
+workspace = true

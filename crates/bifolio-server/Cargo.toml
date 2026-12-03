@@ -1,0 +1,19 @@
+[package]
+name = "bifolio-server"
+description = "Single-binary Axum + SQLite Web CAT & TMS Workbench server for Bifolio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "bifolio-server"
+path = "src/main.rs"
+
+[dependencies]
+bifolio-core = { workspace = true }
+
+[lints]
+workspace = true

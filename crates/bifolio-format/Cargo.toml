@@ -1,0 +1,15 @@
+[package]
+name = "bifolio-format"
+description = "Multi-format lossless skeleton-preserving localization codec (XLIFF, PO, Fluent, Android, Apple, JSON/ARB/YAML, TMX, TBX)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bifolio-core = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "bifolio-cli"
+description = "Unified cross-platform CLI for Bifolio localization, TM, SRX, ICU/Fluent, and automated LQA"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "bifolio"
+path = "src/main.rs"
+
+[dependencies]
+bifolio-core = { workspace = true }
+
+[lints]
+workspace = true

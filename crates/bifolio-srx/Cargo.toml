@@ -1,0 +1,15 @@
+[package]
+name = "bifolio-srx"
+description = "LISA SRX 2.0 segmentation and segment merge/split engine for Bifolio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bifolio-core = { workspace = true }
+
+[lints]
+workspace = true

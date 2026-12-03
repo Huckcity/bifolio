@@ -1,0 +1,15 @@
+[package]
+name = "bifolio-icu"
+description = "ICU MessageFormat 1 & 2 parser, CLDR 49 plural/ordinal evaluator, placeholder extractor, and pseudo-localization engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bifolio-core = { workspace = true }
+
+[lints]
+workspace = true

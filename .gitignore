@@ -1,0 +1,30 @@
+# Rust build outputs
+/target/
+/target-*/
+**/*.rs.bk
+
+# Bench / downloaded external judges & public corpora
+/bench/tools/
+/bench/corpus/
+/bench/out/
+
+# Node / Web / Plugins
+node_modules/
+dist/
+build/
+pkg/
+.pnpm-store/
+
+# Secrets & local databases
+.env
+.env.*
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.db
+
+# Compiled gettext & temp artifacts
+*.mo
+*.log
+.DS_Store
