@@ -128,7 +128,7 @@ def make_tmx_slice(src_tmx: Path, dst_tmx: Path, max_tus: int) -> int:
                 if "<body>" in line:
                     header_done = True
                 continue
-            if "<tu" in line:
+            if not in_tu and ("<tu>" in line or "<tu " in line):
                 in_tu = True
                 tu_buf = [line]
                 if "</tu>" in line:
