@@ -1018,6 +1018,10 @@ async function handleClaimPage(url: URL, env: WorkerEnv): Promise<Response> {
     .meta div{background:#f1f5f9;padding:10px 12px;border-radius:8px}
     .label{font-size:12px;color:#475569;text-transform:uppercase;letter-spacing:.04em}
     .val{font-weight:600;margin-top:2px}
+    .dl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0 18px}
+    .dl-btn{display:block;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;text-decoration:none;font-size:14px;font-weight:600}
+    .dl-btn:hover{border-color:#0369a1;background:#eff6ff}
+    .dl-sub{display:block;font-size:12px;font-weight:400;color:#475569;margin-top:2px}
     a{color:#0369a1}
   </style>
 </head>
@@ -1034,6 +1038,16 @@ async function handleClaimPage(url: URL, env: WorkerEnv): Promise<Response> {
     </div>
     <h2>Offline Licence Token</h2>
     <pre class="key-box" id="licence-key">${escapeHtml(keyText)}</pre>
+    <h2>Download Signed Bifolio 0.1.1 Binaries</h2>
+    <div class="dl-grid">
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-aarch64-apple-darwin.tar.gz">macOS (Apple Silicon)<span class="dl-sub">Notarised tar.gz</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-apple-darwin.tar.gz">macOS (Intel x64)<span class="dl-sub">Notarised tar.gz</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-pc-windows-msvc.zip">Windows (x64)<span class="dl-sub">Signed zip</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-unknown-linux-musl.tar.gz">Linux (x64 musl)<span class="dl-sub">Static binary</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-aarch64-unknown-linux-musl.tar.gz">Linux (arm64 musl)<span class="dl-sub">Static binary</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-vscode-v0.1.1.vsix">VS Code Extension<span class="dl-sub">bifolio-vscode-v0.1.1.vsix</span></a>
+    </div>
+    <p><a href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/SHA256SUMS.txt">Verify SHA256SUMS.txt</a> · <a href="https://github.com/Huckcity/bifolio/releases/tag/v0.1.1">All release assets</a></p>
     <h2>Activate in Bifolio CLI</h2>
     <pre class="key-box">bifolio licence verify "${escapeHtml(keyText)}" --json</pre>
     <p>Manage billing or cancel anytime in the <a href="${escapeHtml(portalUrl)}">Stripe Customer Portal</a>. Issued by ALGD LTD (company number NI744090).</p>

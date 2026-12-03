@@ -1,7 +1,8 @@
-import type { AppRoute } from "../lib/router";
+import { RELEASES_LATEST_URL, RELEASE_VERSION } from "../lib/releases";
+import type { AppRoute, NavigateOptions } from "../lib/router";
 
 interface ComparePageProps {
-  onNavigate: (route: AppRoute) => void;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
 }
 
 export function ComparePage({ onNavigate }: ComparePageProps) {
@@ -54,13 +55,13 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
                   <td>Hosted words (source × target locales)</td>
                 </tr>
                 <tr>
-                  <td>Native macOS &amp; Linux</td>
-                  <td>Native binaries + WebAssembly studio</td>
-                  <td>Windows-only desktop</td>
-                  <td>Windows-only desktop</td>
-                  <td>Web browser only</td>
-                  <td>Web browser only</td>
-                  <td>Web browser only</td>
+                  <td>Delivery &amp; OS Support</td>
+                  <td>Native CLI + local Web CAT + Browser WASM (macOS, Linux, Windows)</td>
+                  <td>Windows-only desktop app</td>
+                  <td>Windows-only desktop app</td>
+                  <td>Cloud web app</td>
+                  <td>Cloud web app</td>
+                  <td>Cloud web app</td>
                 </tr>
                 <tr>
                   <td>Offline Execution</td>
@@ -73,7 +74,7 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
                 </tr>
                 <tr>
                   <td>ICU MessageFormat 1 &amp; 2 + CLDR 49</td>
-                  <td>100.0% CLDR 49 (12,280/12,280) &amp; 100.0% FormatJS</td>
+                  <td>100.0% CLDR 49 (12,280/12,280) &amp; 100.0% FormatJS (545/545)</td>
                   <td>Plugin / limited MF2</td>
                   <td>Regex tag filters</td>
                   <td>Partial ICU checks</td>
@@ -100,7 +101,7 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
                 </tr>
                 <tr>
                   <td>Local TM Fuzzy Speed</td>
-                  <td>5,028 lookups/sec on 105k OPUS TUs (99.54% R@5)</td>
+                  <td>4,935 lookups/sec on 105k segments (99.54% R@5)</td>
                   <td>Local SDLTM desktop</td>
                   <td>Local TM desktop</td>
                   <td>Cloud network latency</td>
@@ -108,13 +109,22 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
                   <td>Cloud network latency</td>
                 </tr>
                 <tr>
-                  <td>SRX 2.0 Segmentation</td>
-                  <td>99.903% F1 vs Okapi at 28.67× speed</td>
+                  <td>SRX 2.0 &amp; Extract/Export Speed</td>
+                  <td>99.903% F1 at 26.23× Okapi SRX · 5.61× faster than Okapi tikal</td>
                   <td>Custom rules</td>
                   <td>Custom rules</td>
                   <td>Server SRX</td>
                   <td>Sentence splitting</td>
                   <td>Sentence splitting</td>
+                </tr>
+                <tr>
+                  <td>Parser Fuzz Hardening</td>
+                  <td>3.64M clean fuzz runs across all parsers</td>
+                  <td>Closed source</td>
+                  <td>Closed source</td>
+                  <td>Closed source</td>
+                  <td>Closed source</td>
+                  <td>Closed source</td>
                 </tr>
                 <tr>
                   <td>Official Pricing Source</td>
@@ -127,6 +137,38 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
                 </tr>
               </tbody>
             </table>
+          </div>
+
+          <div style={{ marginTop: 18, display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onNavigate("/", { hash: "pricing" })}
+            >
+              See Annual Pricing (£290/yr)
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => onNavigate("/vs-trados")}
+            >
+              Bifolio vs Trados Studio
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => onNavigate("/vs-lokalise-crowdin")}
+            >
+              Bifolio vs Lokalise &amp; Crowdin
+            </button>
+            <a
+              href={RELEASES_LATEST_URL}
+              className="btn btn-ghost"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Download Signed {RELEASE_VERSION}
+            </a>
           </div>
         </div>
       </section>
@@ -156,7 +198,16 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
                 Bifolio while preserving skeleton structure for delivery back to Trados users.
               </p>
               <div className="ledger-meta">
-                Formats: .sdlxliff, TMX 1.4b, TBX v3
+                Formats: .sdlxliff, TMX 1.4b, TBX v3 ·{" "}
+                <a
+                  href="/studio?sample=sdlxliff"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate("/studio", { query: { sample: "sdlxliff" } });
+                  }}
+                >
+                  Open seeded .sdlxliff in Studio
+                </a>
               </div>
             </article>
 
@@ -167,11 +218,10 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
               </div>
               <p>
                 Reads memoQ status attributes, fuzzy match percentages, locked segment markers,
-                inline tags, and reviewer comments without requiring a Windows installation.
+                inline tags, and reviewer comments on macOS, Linux, or Windows with no virtual
+                machine.
               </p>
-              <div className="ledger-meta">
-                Formats: .mqxliff, TMX 1.4b, TBX v3
-              </div>
+              <div className="ledger-meta">Formats: .mqxliff, TMX 1.4b, TBX v3</div>
             </article>
 
             <article className="ledger-card">
@@ -212,8 +262,15 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
             >
               Test Your Own File in Browser Studio
             </button>
+            <button
+              type="button"
+              className="btn btn-ink"
+              onClick={() => onNavigate("/", { hash: "pricing" })}
+            >
+              View Annual Pricing (£290/yr)
+            </button>
             <button type="button" className="btn btn-ghost" onClick={() => onNavigate("/docs")}>
-              View CLI &amp; Migration Commands
+              View Downloads &amp; CLI Commands
             </button>
           </div>
         </div>

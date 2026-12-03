@@ -1,7 +1,14 @@
-import type { AppRoute } from "../lib/router";
+import {
+  GITHUB_REPO_URL,
+  RELEASE_DOWNLOADS,
+  RELEASE_TAG_URL,
+  RELEASE_VERSION,
+  SHA256SUMS_URL,
+} from "../lib/releases";
+import type { AppRoute, NavigateOptions } from "../lib/router";
 
 interface DocsPageProps {
-  onNavigate: (route: AppRoute) => void;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
 }
 
 export function DocsPage({ onNavigate }: DocsPageProps) {
@@ -10,18 +17,62 @@ export function DocsPage({ onNavigate }: DocsPageProps) {
       <section className="section">
         <div className="container">
           <div className="section-header">
-            <span className="folio-num">§01 / Quickstart</span>
+            <span className="folio-num">§01 / Downloads</span>
             <div>
-              <h1 className="section-title">Command-line quickstart and verification guide</h1>
+              <h1 className="section-title">
+                Signed {RELEASE_VERSION} downloads and command-line quickstart
+              </h1>
               <p className="section-lead">
-                Every command below runs locally with deterministic JSON or SARIF 2.1.0 output.
-                Exit code 0 indicates success, exit code 1 indicates malformed input, and exit code
-                2 indicates a quality gate or licence verification failure.
+                Download notarised macOS, signed Windows, or static Linux binaries directly from
+                GitHub Releases, or install the VS Code extension. Every command runs locally with
+                deterministic JSON or SARIF 2.1.0 output.
               </p>
             </div>
           </div>
 
+          <div className="download-grid" data-testid="docs-download-grid">
+            {RELEASE_DOWNLOADS.map((item) => (
+              <a
+                key={item.id}
+                href={item.url}
+                className="download-card"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className="download-card-title">{item.label}</span>
+                <span className="download-card-meta">{item.platform}</span>
+                <span className="download-card-file">{item.filename}</span>
+              </a>
+            ))}
+          </div>
+
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 24, fontSize: "0.88rem" }}>
+            <a href={RELEASE_TAG_URL} target="_blank" rel="noopener noreferrer">
+              View Release {RELEASE_VERSION} on GitHub →
+            </a>
+            <a href={SHA256SUMS_URL} target="_blank" rel="noopener noreferrer">
+              Download SHA256SUMS.txt →
+            </a>
+            <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">
+              Browse Source on GitHub →
+            </a>
+          </div>
+
           <div className="prose-article">
+            <h2>Quick install on macOS, Linux, or Windows</h2>
+            <pre className="code-block">{`# macOS (Apple Silicon)
+curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-aarch64-apple-darwin.tar.gz | tar -xz
+sudo mv bifolio /usr/local/bin/ && bifolio --version
+
+# Linux (x64 static musl binary)
+curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-unknown-linux-musl.tar.gz | tar -xz
+sudo mv bifolio /usr/local/bin/ && bifolio --version
+
+# Windows (PowerShell)
+Invoke-WebRequest -Uri https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-pc-windows-msvc.zip -OutFile bifolio.zip
+Expand-Archive bifolio.zip -DestinationPath .\\bifolio-bin
+.\\bifolio-bin\\bifolio.exe --version`}</pre>
+
             <h2>1. Inspect, extract, and reconstruct localization files</h2>
             <pre className="code-block">{`# Inspect any of 19 supported formats and emit structured Document IR JSON
 bifolio inspect locales/de/checkout-flow.xlf --json
@@ -62,7 +113,7 @@ echo 'Dr. Smith exported 3.5 MB. The archive validated cleanly.' \\
 # Import a TMX 1.4b archive into a local SQLite WAL translation memory
 bifolio tm-import --db project.tm.sqlite opus-en-de.tmx --json
 
-# Query ranked exact (101%/100%) and fuzzy matches
+# Look up ranked exact (101%/100%) and fuzzy matches
 bifolio tm-query --db project.tm.sqlite --source-locale en --target-locale de \\
   --text "Open workspace and verify files" --min-score 70 --json
 
@@ -100,33 +151,39 @@ bifolio licence verify "$BIFOLIO_LICENCE_KEY" --json`}</pre>
                 <tr>
                   <th>Engine</th>
                   <th>Independent Oracle / Corpus</th>
-                  <th>Verified Score</th>
+                  <th>Verified Score ({RELEASE_VERSION})</th>
                   <th>Reproduction Command</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td>ICU, CLDR 49 &amp; Fluent</td>
-                  <td>Unicode CLDR 49.0.0 (12,280 vectors), FormatJS (545 cases), Fluent (98 fixtures)</td>
+                  <td>Unicode CLDR 49.0.0 (12,280 tests), FormatJS (545 cases), Fluent (98 fixtures)</td>
                   <td>100.0% across all 4 metrics (0.37 s)</td>
                   <td><code>python3 bench/judge_icu.py --full</code></td>
                 </tr>
                 <tr>
                   <td>LISA SRX 2.0</td>
                   <td>OpenXLIFF srx20.xsd + Okapi Framework v1.48.0 (2,574 multilingual paragraphs)</td>
-                  <td>99.903% F1 · 28.67× Okapi speed</td>
+                  <td>99.903% F1 · 26.23× Okapi speed</td>
                   <td><code>python3 bench/judge_srx.py --full</code></td>
                 </tr>
                 <tr>
                   <td>Translation Memory</td>
-                  <td>OpenXLIFF tmx14.dtd + exact Levenshtein oracle on 105,000 OPUS TUs</td>
-                  <td>99.54% Recall@5 · r = 0.9991 · 5,028/s</td>
+                  <td>OpenXLIFF tmx14.dtd + exact Levenshtein oracle on 105,000 segments</td>
+                  <td>99.54% Recall@5 · r = 0.9991 · 4,935/s</td>
                   <td><code>python3 bench/judge_tm.py --full</code></td>
+                </tr>
+                <tr>
+                  <td>Extract &amp; Reconstruct</td>
+                  <td>OASIS XLIFF 2.1 XSD (51/51 valid, 157/157 invalid) + Okapi tikal comparison</td>
+                  <td>5.61× faster than Okapi tikal · 3.64M clean fuzz runs</td>
+                  <td><code>python3 bench/judge_formats.py --full</code></td>
                 </tr>
                 <tr>
                   <td>Automated LQA</td>
                   <td>1,322 labeled clean and defect-injected cases + SARIF 2.1.0 validator</td>
-                  <td>100.0% precision · 100.0% critical recall (32.1 ms)</td>
+                  <td>44 rules · 100.0% precision · 100.0% critical recall (32.1 ms)</td>
                   <td><code>python3 bench/judge_lqa.py --full</code></td>
                 </tr>
               </tbody>
@@ -134,7 +191,7 @@ bifolio licence verify "$BIFOLIO_LICENCE_KEY" --json`}</pre>
           </div>
 
           <div className="prose-article">
-            <pre className="code-block">{`# 1. Build the release binary
+            <pre className="code-block">{`# 1. Build from source (or use the signed 0.1.1 binary above)
 cargo build --release --bin bifolio
 
 # 2. Download public corpora and external validators (Mozilla FTL, GNOME PO, Android XML, OPUS TMX, Okapi)
@@ -150,6 +207,13 @@ python3 bench/scoreboard --bin target/release/bifolio --full`}</pre>
                 onClick={() => onNavigate("/studio")}
               >
                 Try the Compiled WASM Engine in Browser
+              </button>
+              <button
+                type="button"
+                className="btn btn-ink"
+                onClick={() => onNavigate("/", { hash: "pricing" })}
+              >
+                See Annual Pricing (£290/yr)
               </button>
               <button
                 type="button"

@@ -1,25 +1,27 @@
 import type { ReactNode } from "react";
-import type { AppRoute } from "../lib/router";
+import type { AppRoute, NavigateOptions } from "../lib/router";
 
 interface LayoutProps {
   route: AppRoute;
-  onNavigate: (route: AppRoute) => void;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
   onOpenResendModal: () => void;
   children: ReactNode;
 }
 
-const NAV_ITEMS: Array<{ route: AppRoute; label: string }> = [
+const NAV_ITEMS: Array<{ route: AppRoute; label: string; hash?: string }> = [
   { route: "/", label: "Overview" },
   { route: "/studio", label: "Studio" },
   { route: "/compare", label: "Comparison" },
+  { route: "/", label: "Pricing", hash: "pricing" },
   { route: "/docs", label: "Docs" },
 ];
 
 export function Layout({ route, onNavigate, onOpenResendModal, children }: LayoutProps) {
-  const handleLink = (target: AppRoute) => (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    onNavigate(target);
-  };
+  const handleLink =
+    (target: AppRoute, options?: NavigateOptions) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+      e.preventDefault();
+      onNavigate(target, options);
+    };
 
   return (
     <div className="app-shell">
@@ -32,17 +34,21 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
           </a>
 
           <nav className="nav-links" aria-label="Primary navigation">
-            {NAV_ITEMS.map((item) => (
-              <a
-                key={item.route}
-                href={item.route}
-                className={`nav-link${route === item.route ? " active" : ""}`}
-                aria-current={route === item.route ? "page" : undefined}
-                onClick={handleLink(item.route)}
-              >
-                {item.label}
-              </a>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              const href = item.hash ? `/#${item.hash}` : item.route;
+              const isActive = !item.hash && route === item.route;
+              return (
+                <a
+                  key={href}
+                  href={href}
+                  className={`nav-link${isActive ? " active" : ""}`}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={handleLink(item.route, item.hash ? { hash: item.hash } : undefined)}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
 
           <div className="nav-actions">
@@ -58,11 +64,26 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
       <footer className="site-footer">
         <div className="container footer-inner">
           <div className="footer-note">
-            Bifolio — Localization engineering, translation memory, and automated LQA. Contact{" "}
+            Bifolio — Local-first CAT, translation memory, and automated LQA. Support:{" "}
             <a href="mailto:support@bifolio.io">support@bifolio.io</a>.
           </div>
 
           <div className="footer-links">
+            <a href="/xliff-editor" onClick={handleLink("/xliff-editor")}>
+              XLIFF Editor
+            </a>
+            <a href="/vs-trados" onClick={handleLink("/vs-trados")}>
+              vs Trados
+            </a>
+            <a href="/vs-lokalise-crowdin" onClick={handleLink("/vs-lokalise-crowdin")}>
+              vs Lokalise &amp; Crowdin
+            </a>
+            <a href="/icu-plural-checker" onClick={handleLink("/icu-plural-checker")}>
+              ICU Plural Checker
+            </a>
+            <a href="/docs" onClick={handleLink("/docs")}>
+              Docs
+            </a>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -70,9 +91,6 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
             >
               Resend Licence Key
             </button>
-            <a href="/docs" onClick={handleLink("/docs")}>
-              Docs
-            </a>
             <a href="/legal/terms" onClick={handleLink("/legal/terms")}>
               Terms
             </a>

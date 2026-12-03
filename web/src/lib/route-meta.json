@@ -1,0 +1,74 @@
+{
+  "/": {
+    "title": "Bifolio — Localization Software, XLIFF Editor & CAT Tool",
+    "description": "Edit XLIFF 2.1, PO, Fluent, Android XML & Trados SDLXLIFF locally. Native macOS, Linux & Windows CAT, TM & LQA for £290/yr flat with unlimited words.",
+    "ogTitle": "Bifolio — Ship clean translations on any OS with flat annual pricing",
+    "ogDescription": "Local-first CAT, translation memory, and 44-rule LQA for macOS, Linux, Windows, and browser WebAssembly. £290/yr per seat, unlimited words."
+  },
+  "/studio": {
+    "title": "Bifolio Browser Studio — Free Local XLIFF, PO & ICU Editor",
+    "description": "Inspect and edit XLIFF 2.1, Trados SDLXLIFF, Gettext PO, Fluent, and Android XML 100% locally in WebAssembly with live 44-rule LQA and CLDR 49 checks.",
+    "ogTitle": "Bifolio Browser Studio — 100% Local XLIFF & LQA Workbench",
+    "ogDescription": "Upload or paste localization files with zero server uploads. Live ICU plural, placeholder, tag, and TBX glossary diagnostics in your browser."
+  },
+  "/compare": {
+    "title": "Bifolio vs Trados, memoQ, Phrase, Lokalise & Crowdin",
+    "description": "Compare published pricing, OS support, word limits, and measured speed across Bifolio, RWS Trados Studio, memoQ, Phrase TMS, Lokalise, and Crowdin.",
+    "ogTitle": "Bifolio vs Trados, memoQ, Phrase, Lokalise & Crowdin",
+    "ogDescription": "Side-by-side pricing, native macOS/Linux support, and package migration comparison with published vendor rates."
+  },
+  "/docs": {
+    "title": "Bifolio Documentation — Downloads, CLI Guide & Benchmarks",
+    "description": "Download signed 0.1.1 binaries for macOS, Linux, and Windows. Run extract, reconstruct, SQLite TM, LQA SARIF checks, and local benchmark verification.",
+    "ogTitle": "Bifolio Downloads, Quickstart & Local Benchmarks",
+    "ogDescription": "Install signed macOS, Linux, and Windows binaries, activate offline Ed25519 licences, and reproduce all published accuracy and speed scores locally."
+  },
+  "/xliff-editor": {
+    "title": "Free Browser XLIFF 2.1 & 1.2 Editor & Validator | Bifolio",
+    "description": "Edit and validate OASIS XLIFF 2.1, 2.0, 1.2, SDLXLIFF, and MQXLIFF files free in your browser. Files stay on your device with live 44-rule LQA.",
+    "ogTitle": "Free Browser XLIFF 2.1 & 1.2 Editor & OASIS Validator",
+    "ogDescription": "Open XLIFF files locally in WebAssembly, preserve inline tags and file skeletons, validate against OASIS XLIFF 2.1 rules, and export clean native files."
+  },
+  "/vs-trados": {
+    "title": "Native macOS & Linux Alternative to RWS Trados | Bifolio",
+    "description": "Open and export Trados .sdlxliff and TMX 1.4b files natively on macOS, Linux, and Windows with no virtual machine. £290/yr flat annual seat pricing.",
+    "ogTitle": "Bifolio vs RWS Trados Studio — Native macOS, Linux & Windows",
+    "ogDescription": "Migrate .sdlxliff packages and TMX 1.4b memories off Windows-only CAT suites. Native Apple Silicon, Linux, and Windows binaries for £290/yr."
+  },
+  "/vs-lokalise-crowdin": {
+    "title": "Flat-Rate Localization Alternative to Lokalise & Crowdin",
+    "description": "Replace per-word cloud fees with flat annual seat licensing (£290/yr Pro, £990/yr Team). Unlimited words and locales with GitHub Actions SARIF checks.",
+    "ogTitle": "Bifolio vs Lokalise, Crowdin & Phrase — Zero Word Limits",
+    "ogDescription": "Stop paying per hosted or processed word. Run local translation memory, private Web CAT, and automated LQA across unlimited locales for a flat annual fee."
+  },
+  "/icu-plural-checker": {
+    "title": "ICU MessageFormat & Unicode CLDR 49 Plural Checker | Bifolio",
+    "description": "Validate ICU MessageFormat 1 & 2 syntax, check required CLDR 49 cardinal and ordinal plural forms across 334 locale groups, and inspect Fluent files locally.",
+    "ogTitle": "Free ICU MessageFormat & CLDR 49 Plural Validator",
+    "ogDescription": "100.0% verified against 12,280 Unicode CLDR 49 tests, 545 FormatJS cases, and 98 Mozilla Fluent fixtures. Run checks locally in your browser."
+  },
+  "/success": {
+    "title": "Your Bifolio Licence Key & 0.1.1 Downloads",
+    "description": "Retrieve your offline Ed25519 Bifolio licence key and download signed macOS, Linux, and Windows binaries.",
+    "ogTitle": "Bifolio Licence Issued & Signed Binary Downloads",
+    "ogDescription": "Activate your offline Ed25519 Bifolio licence on macOS, Linux, or Windows."
+  },
+  "/legal/terms": {
+    "title": "Terms of Service | Bifolio",
+    "description": "Terms of Service for Bifolio localization software, provided by ALGD LTD.",
+    "ogTitle": "Bifolio Terms of Service",
+    "ogDescription": "Terms of Service for Bifolio localization software."
+  },
+  "/legal/privacy": {
+    "title": "Privacy Policy | Bifolio",
+    "description": "Privacy Policy for Bifolio localization software. Browser WebAssembly Studio runs locally without uploading files.",
+    "ogTitle": "Bifolio Privacy Policy",
+    "ogDescription": "Privacy Policy for Bifolio localization software."
+  },
+  "/legal/refunds": {
+    "title": "Refunds & Cancellation Policy | Bifolio",
+    "description": "14-day full refund and self-serve cancellation policy for Bifolio annual licences.",
+    "ogTitle": "Bifolio Refunds & Cancellation Policy",
+    "ogDescription": "14-day full refund and self-serve cancellation policy for Bifolio."
+  }
+}

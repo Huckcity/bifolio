@@ -141,6 +141,13 @@ export const DEMO_TM_CANDIDATES: MemoryCandidate[] = [
     domain: "Sync",
     origin: "tm",
   },
+  {
+    id: "tm-111",
+    source: "Save all {count} glossary updates in your workspace before delivery.",
+    target: "Alle {count} Terminologie-Änderungen vor der Übergabe im Arbeitsbereich speichern.",
+    domain: "Trados",
+    origin: "tm",
+  },
 ];
 
 export const DEMO_FILES: DemoFileSpec[] = [
@@ -191,6 +198,46 @@ export const DEMO_FILES: DemoFileSpec[] = [
         <target></target>
       </segment>
     </unit>
+  </file>
+</xliff>`,
+  },
+  {
+    id: "sdlxliff",
+    filename: "trados-release.sdlxliff",
+    label: "trados-release.sdlxliff",
+    formatLabel: "Trados SDLXLIFF",
+    sourceLocale: "en-US",
+    targetLocale: "de-DE",
+    summary: "RWS Trados Studio SDLXLIFF package with SDL segment states, match percentages, inline tags, and LQA defects.",
+    content: `<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sdl="http://sdl.com/FileTypes/SdlXliff/1.0" version="1.2">
+  <file original="release-guide.docx" source-language="en-US" target-language="de-DE" datatype="plaintext">
+    <body>
+      <trans-unit id="tu-1">
+        <source>Save all {count} glossary updates in your workspace before delivery.</source>
+        <seg-source><mrk mtype="seg" mid="1">Save all {count} glossary updates in your workspace before delivery.</mrk></seg-source>
+        <target><mrk mtype="seg" mid="1">Alle Wortliste-Änderungen vor der Übergabe im Arbeitsbereich speichern.</mrk></target>
+        <sdl:seg-defs><sdl:seg id="1" conf="Translated" percent="87"/></sdl:seg-defs>
+      </trans-unit>
+      <trans-unit id="tu-2">
+        <source>Verify all package checksums before final sign-off.</source>
+        <seg-source><mrk mtype="seg" mid="2">Verify all package checksums before final sign-off.</mrk></seg-source>
+        <target><mrk mtype="seg" mid="2">Alle Paket-Prüfsummen vor der Endabnahme prüfen.</mrk></target>
+        <sdl:seg-defs><sdl:seg id="2" conf="ApprovedTranslation" percent="100"/></sdl:seg-defs>
+      </trans-unit>
+      <trans-unit id="tu-3">
+        <source>Open workspace settings to export a bilingual review sheet.</source>
+        <seg-source><mrk mtype="seg" mid="3">Open workspace settings to export a bilingual review sheet.</mrk></seg-source>
+        <target><mrk mtype="seg" mid="3">Workspatz-Einstellungen öffnen, um ein zweisprachiges Prüfblatt zu exportieren.</mrk></target>
+        <sdl:seg-defs><sdl:seg id="3" conf="Draft" percent="74"/></sdl:seg-defs>
+      </trans-unit>
+      <trans-unit id="tu-4">
+        <source>Keep your offline backup archive on local storage.</source>
+        <seg-source><mrk mtype="seg" mid="4">Keep your offline backup archive on local storage.</mrk></seg-source>
+        <target><mrk mtype="seg" mid="4">Bewahren Sie Ihr Offline-Sicherungsarchiv auf lokalem Speicher auf.</mrk></target>
+        <sdl:seg-defs><sdl:seg id="4" conf="ApprovedTranslation" percent="100"/></sdl:seg-defs>
+      </trans-unit>
+    </body>
   </file>
 </xliff>`,
   },

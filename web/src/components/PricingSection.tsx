@@ -1,9 +1,15 @@
 import { useState } from "react";
-import { resendLicenceKey, startCheckout, type PaidPlanId } from "../lib/billing";
-import type { AppRoute } from "../lib/router";
+import {
+  BILLING_PORTAL_URL,
+  resendLicenceKey,
+  startCheckout,
+  type PaidPlanId,
+} from "../lib/billing";
+import { RELEASES_LATEST_URL, RELEASE_VERSION } from "../lib/releases";
+import type { AppRoute, NavigateOptions } from "../lib/router";
 
 interface PricingSectionProps {
-  onNavigate: (route: AppRoute) => void;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
   onOpenResendModal: () => void;
 }
 
@@ -27,8 +33,8 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
           <div>
             <h2 className="section-title">Annual seat licensing with zero per-word metering</h2>
             <p className="section-lead">
-              Every paid tier includes unlimited words, unlimited locales, and offline Ed25519
-              licence verification. Cancel any time through Stripe or by emailing support@bifolio.io.
+              Every paid tier includes the Native CLI, local Web CAT server, Browser WASM Studio,
+              unlimited words, unlimited locales, and offline Ed25519 licence verification.
             </p>
           </div>
         </div>
@@ -40,21 +46,32 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
               £0 <span className="price-cadence">/ forever</span>
             </div>
             <p className="price-summary">
-              Zero-install browser studio and single-file command-line inspection.
+              Zero-install Browser WASM Studio and single-file CLI inspection on macOS, Linux, and
+              Windows.
             </p>
             <ul className="price-features">
-              <li>Browser WebAssembly studio up to 500 segments per file</li>
-              <li>XLIFF 2.1, Gettext PO, Fluent, Android XML, and ICU checks</li>
+              <li>Browser WebAssembly Studio up to 500 segments per file</li>
+              <li>XLIFF 2.1, SDLXLIFF, Gettext PO, Fluent, Android XML, and ICU checks</li>
               <li>Live CLDR 49 plural and SRX 2.0 segmentation inspector</li>
-              <li>Single-file CLI inspect, check, and extract</li>
+              <li>Signed {RELEASE_VERSION} single-file CLI inspect, check, and extract</li>
             </ul>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => onNavigate("/studio")}
-            >
-              Launch Browser Studio
-            </button>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => onNavigate("/studio")}
+              >
+                Launch Browser Studio
+              </button>
+              <a
+                href={RELEASES_LATEST_URL}
+                className="btn btn-ghost btn-sm"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Download Signed {RELEASE_VERSION} CLI
+              </a>
+            </div>
           </article>
 
           <article className="price-card featured">
@@ -62,8 +79,10 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
             <div className="price-amount">
               £290 <span className="price-cadence">/ year</span>
             </div>
+            <div className="price-per-seat">1 named seat · £290/seat/yr</div>
             <p className="price-summary">
-              Single seat with an offline Ed25519 licence key for macOS, Linux, and Windows.
+              Native CLI, local Web CAT server, and offline Ed25519 key for macOS, Linux, and
+              Windows.
             </p>
             <ul className="price-features">
               <li>Unlimited segments and unlimited words across 19 file formats</li>
@@ -86,14 +105,15 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
             <div className="price-amount">
               £990 <span className="price-cadence">/ year</span>
             </div>
+            <div className="price-per-seat">5 named seats · £198/seat/yr</div>
             <p className="price-summary">
-              Five seats with shared translation memory, review sheets, and GitHub checks.
+              Five seats with a single-binary local Web CAT server, shared TM, and GitHub checks.
             </p>
             <ul className="price-features">
-              <li>Single-binary Web CAT and TMS server on your own machine or cloud</li>
+              <li>Single-binary local Web CAT &amp; TMS server on your own machine or cloud</li>
               <li>Shared SQLite WAL translation memory and TBX termbases</li>
               <li>Bilingual HTML and TSV review pack export and re-import</li>
-              <li>GitHub Actions SARIF gate and VS Code inline diagnostics</li>
+              <li>GitHub Actions SARIF release gate and VS Code inline diagnostics</li>
             </ul>
             <button
               type="button"
@@ -110,14 +130,15 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
             <div className="price-amount">
               £3,900 <span className="price-cadence">/ year</span>
             </div>
+            <div className="price-per-seat">50 team seats · £78/seat/yr</div>
             <p className="price-summary">
-              Organization-wide licensing with 50 seats, SSO configuration, and audit logs.
+              Organization-wide licensing with 50 seats, multi-tenant RBAC, and embedding rights.
             </p>
             <ul className="price-features">
-              <li>50 named seats with unlimited words and unlimited target locales</li>
-              <li>Immutable audit log and role-based access controls</li>
-              <li>Organization-wide shared TMX and TBX clusters</li>
-              <li>Direct Rust and WebAssembly engine embedding licence</li>
+              <li>50 team seats (£78/seat/yr) with unlimited words and target locales</li>
+              <li>Multi-tenant RBAC and immutable SQLite audit logs</li>
+              <li>Rust and WebAssembly engine embedding licence</li>
+              <li>Native CLI, local Web CAT server, and Browser WASM Studio</li>
             </ul>
             <button
               type="button"
@@ -128,6 +149,13 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
               {busyPlan === "site" ? "Opening Checkout..." : "Buy Site (£3,900/yr)"}
             </button>
           </article>
+        </div>
+
+        <div className="pricing-trust-bar" data-testid="pricing-trust-bar">
+          Signed macOS, Windows, and Linux binaries verify offline with zero telemetry and keep
+          files on your disk. Every order includes an instant Stripe PDF invoice, a 14-day full
+          refund, self-serve cancellation, and direct support at{" "}
+          <a href="mailto:support@bifolio.io">support@bifolio.io</a>.
         </div>
 
         {notice && (
@@ -143,11 +171,22 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
         <div className="billing-banner">
           <div>
             <strong>Already purchased a Bifolio seat?</strong> Retrieve your offline Ed25519 licence
-            key using your billing email address.
+            key or manage invoices and renewals through Stripe.
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenResendModal}>
-            Resend Lost Licence Key
-          </button>
+          <div className="billing-banner-actions">
+            <a
+              href={BILLING_PORTAL_URL}
+              className="btn btn-ink btn-sm"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="manage-billing-link"
+            >
+              Manage Billing &amp; Invoices
+            </a>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenResendModal}>
+              Resend Lost Licence Key
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -194,7 +233,7 @@ export function ResendLicenceModal({ open, onClose }: ResendModalProps) {
         </div>
         <p style={{ fontSize: "0.92rem", color: "var(--ink-muted)" }}>
           Enter the email address used at Stripe Checkout. We will send your active offline licence
-          token so you can reactivate the CLI or desktop workbench.
+          token so you can reactivate the Native CLI or local Web CAT server.
         </p>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>

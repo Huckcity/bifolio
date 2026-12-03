@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { renderSourceRichText } from "../lib/richText";
 import { DEMO_TBX_GLOSSARY, DEMO_TM_CANDIDATES } from "../lib/samples";
 import {
   loadBifolioWasm,
@@ -103,7 +104,7 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
   const topMatch: MemoryFuzzyMatch | null = useMemo(() => {
     if (!engine || !activeRow) return null;
     const res = engine.fuzzyMatchMemory(activeRow.source, DEMO_TM_CANDIDATES, 60);
-    return res.ok && res.matches.length > 0 ? res.matches[0] : null;
+    return res.ok && Array.isArray(res.matches) && res.matches.length > 0 ? res.matches[0] : null;
   }, [engine, activeRow]);
 
   const updateTarget = (id: string, value: string) => {
@@ -120,6 +121,11 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
         <span className={`wasm-badge${engine ? "" : " loading"}`} data-testid="hero-wasm-status">
           {engine ? `WASM ${engine.version} · ${engine.initMs} ms` : "Loading WASM engine..."}
         </span>
+      </div>
+
+      <div className="hero-workbench-caption">
+        Live local demo with 3 seeded bugs: edit the German target or click Apply{" "}
+        {topMatch ? `${topMatch.score}% ` : ""}TM to watch checks pass.
       </div>
 
       <div className="bilingual-head">
@@ -151,16 +157,18 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
             </div>
             <div className="seg-cell">
               <div className="seg-key">{row.key}</div>
-              <div className="seg-source-text">{row.source}</div>
+              <div className="seg-source-text">
+                {renderSourceRichText({ parts: [{ kind: "text", value: row.source }] })}
+              </div>
             </div>
             <div className="seg-cell">
-              <label htmlFor={`mini-target-${row.id}`} className="field-label">
+              <label htmlFor={`mini-target-${row.id}`} className="sr-only">
                 Target segment {idx + 1}
               </label>
               <textarea
                 id={`mini-target-${row.id}`}
                 className="seg-target-input"
-                rows={2}
+                rows={3}
                 value={row.target}
                 onFocus={() => setActiveId(row.id)}
                 onChange={(e) => updateTarget(row.id, e.target.value)}
@@ -181,16 +189,24 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span className="badge badge-info">
-              MQM {lqaReport ? `${lqaReport.mqm_score.toFixed(1)}` : "—"}
+            <span
+              className={`badge ${lqaReport?.passed ? "badge-ok" : "badge-info"}`}
+              data-testid="hero-mqm-badge"
+            >
+              MQM{" "}
+              {lqaReport
+                ? `${lqaReport.mqm_score.toFixed(1)} / 100 (${lqaReport.passed ? "Pass" : "Gate Fail"})`
+                : "—"}
             </span>
-            <span className="badge badge-critical">
+            <span
+              className={`badge ${
+                lqaReport && lqaReport.issues.length === 0 ? "badge-ok" : "badge-critical"
+              }`}
+            >
               {lqaReport ? `${lqaReport.issues.length} LQA findings` : "Checking..."}
             </span>
             {topMatch && (
-              <span className="badge badge-ok">
-                TM {topMatch.score}% match ready
-              </span>
+              <span className="badge badge-ok">TM {topMatch.score}% match ready</span>
             )}
           </div>
           <div style={{ display: "flex", gap: 8 }}>

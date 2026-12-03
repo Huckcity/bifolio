@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
+import routeMeta from "./route-meta.json";
 
 export type AppRoute =
   | "/"
   | "/studio"
   | "/compare"
   | "/docs"
+  | "/xliff-editor"
+  | "/vs-trados"
+  | "/vs-lokalise-crowdin"
+  | "/icu-plural-checker"
   | "/legal/terms"
   | "/legal/privacy"
   | "/legal/refunds"
@@ -15,6 +20,10 @@ const KNOWN_ROUTES: AppRoute[] = [
   "/studio",
   "/compare",
   "/docs",
+  "/xliff-editor",
+  "/vs-trados",
+  "/vs-lokalise-crowdin",
+  "/icu-plural-checker",
   "/legal/terms",
   "/legal/privacy",
   "/legal/refunds",
@@ -22,7 +31,7 @@ const KNOWN_ROUTES: AppRoute[] = [
 ];
 
 function normalizePath(raw: string): AppRoute {
-  const clean = raw.split("?")[0].replace(/\/+$/, "") || "/";
+  const clean = raw.split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
   if (KNOWN_ROUTES.includes(clean as AppRoute)) {
     return clean as AppRoute;
   }
@@ -51,20 +60,65 @@ export function readQueryParam(name: string): string | null {
   return null;
 }
 
-export function navigateTo(route: AppRoute): void {
-  if (typeof window === "undefined") return;
-  const useHash = window.location.protocol === "file:" || window.location.hash.startsWith("#/");
-  if (useHash) {
-    window.location.hash = `#${route}`;
-  } else {
-    window.history.pushState({}, "", route);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  }
-  window.scrollTo({ top: 0, behavior: "auto" });
+export interface NavigateOptions {
+  hash?: string;
+  query?: Record<string, string>;
 }
 
-export function useRoute(): [AppRoute, (route: AppRoute) => void] {
+export function navigateTo(route: AppRoute, options?: NavigateOptions): void {
+  if (typeof window === "undefined") return;
+  const qs =
+    options?.query && Object.keys(options.query).length > 0
+      ? `?${new URLSearchParams(options.query).toString()}`
+      : "";
+  const fragment = options?.hash ? `#${options.hash.replace(/^#/, "")}` : "";
+  const useHash = window.location.protocol === "file:" || window.location.hash.startsWith("#/");
+
+  if (useHash) {
+    window.location.hash = `#${route}${qs}`;
+  } else {
+    window.history.pushState({}, "", `${route}${qs}${fragment}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }
+
+  if (options?.hash) {
+    const targetId = options.hash.replace(/^#/, "");
+    requestAnimationFrame(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  } else {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+}
+
+export function syncDocumentMeta(route: AppRoute): void {
+  if (typeof document === "undefined") return;
+  const meta = routeMeta[route] || routeMeta["/"];
+  document.title = meta.title;
+
+  const setMeta = (selector: string, attr: string, value: string) => {
+    const el = document.querySelector(selector);
+    if (el) el.setAttribute(attr, value);
+  };
+
+  setMeta('meta[name="description"]', "content", meta.description);
+  setMeta('meta[property="og:title"]', "content", meta.ogTitle);
+  setMeta('meta[property="og:description"]', "content", meta.ogDescription);
+  setMeta('meta[property="og:url"]', "content", `https://bifolio.io${route === "/" ? "/" : route}`);
+  setMeta('meta[name="twitter:title"]', "content", meta.ogTitle);
+  setMeta('meta[name="twitter:description"]', "content", meta.ogDescription);
+  setMeta('link[rel="canonical"]', "href", `https://bifolio.io${route === "/" ? "/" : route}`);
+}
+
+export function useRoute(): [AppRoute, (route: AppRoute, options?: NavigateOptions) => void] {
   const [route, setRoute] = useState<AppRoute>(() => readCurrentRoute());
+
+  useEffect(() => {
+    syncDocumentMeta(route);
+  }, [route]);
 
   useEffect(() => {
     const sync = () => setRoute(readCurrentRoute());

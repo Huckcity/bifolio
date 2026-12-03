@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startCheckout } from "../lib/billing";
+import { renderSourceRichText } from "../lib/richText";
+import { readQueryParam, type AppRoute, type NavigateOptions } from "../lib/router";
 import {
   DEFAULT_FLUENT_SAMPLE,
   DEFAULT_ICU_SAMPLE,
@@ -20,7 +23,6 @@ import {
   type LqaResponse,
   type MemoryFuzzyMatch,
   type PseudoResponse,
-  type RichText,
   type Segment,
   type SegmentState,
   type SegmentTextResponse,
@@ -39,47 +41,47 @@ interface FlatRow {
   segment: Segment;
 }
 
+interface StudioPageProps {
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
+}
+
 const STATE_CYCLE: SegmentState[] = ["initial", "translated", "reviewed", "final"];
 
-const PLACEHOLDER_SPLIT_RE =
-  /(\{\s*\$?[A-Za-z0-9_.-]+\s*\}|%(?:\d+\$)?[+#0 -]?(?:\d+)?(?:\.\d+)?(?:ll|l|h)?[sdifuxXo@%]|\{\{[^}]+\}\})/g;
+const SUPPORTED_FORMATS_LIST =
+  "XLIFF 2.1/2.0/1.2 (.xlf, .xliff), Trados (.sdlxliff), memoQ (.mqxliff), GNU Gettext (.po, .pot), Mozilla Fluent (.ftl), Android XML (.xml), Apple (.strings, .xcstrings), JSON / ARB (.json, .arb), YAML (.yaml, .yml), Java Properties (.properties), TMX 1.4b (.tmx), and TBX v3 (.tbx)";
 
-function renderSourceRichText(rt: RichText) {
-  return rt.parts.map((part, pIdx) => {
-    if (part.kind === "tag") {
-      const label = part.value.name
-        ? `⟨${part.value.id}:${part.value.name}⟩`
-        : `⟨${part.value.id}:${part.value.kind}⟩`;
-      return (
-        <span key={`tag-${pIdx}`} className="tag-pill" title={`Inline ${part.value.kind} tag`}>
-          {label}
-        </span>
-      );
-    }
+const UNSUPPORTED_BINARY_EXTS = new Set([
+  "docx",
+  "doc",
+  "pdf",
+  "xlsx",
+  "xls",
+  "pptx",
+  "ppt",
+  "zip",
+  "tar",
+  "gz",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "mp4",
+  "exe",
+  "dmg",
+]);
 
-    const chunks = part.value.split(PLACEHOLDER_SPLIT_RE);
-    return chunks.map((chunk, cIdx) => {
-      if (!chunk) return null;
-      if (PLACEHOLDER_SPLIT_RE.test(chunk)) {
-        PLACEHOLDER_SPLIT_RE.lastIndex = 0;
-        return (
-          <span key={`ph-${pIdx}-${cIdx}`} className="tag-pill placeholder">
-            {chunk}
-          </span>
-        );
-      }
-      PLACEHOLDER_SPLIT_RE.lastIndex = 0;
-      return <span key={`txt-${pIdx}-${cIdx}`}>{chunk}</span>;
-    });
-  });
+function getExtension(filename: string): string {
+  const parts = filename.toLowerCase().split(".");
+  return parts.length > 1 ? parts[parts.length - 1] : "";
 }
 
 function flattenDocument(doc: BifolioDocument | null): FlatRow[] {
-  if (!doc) return [];
+  if (!doc || !Array.isArray(doc.files)) return [];
   const rows: FlatRow[] = [];
   doc.files.forEach((file, fileIdx) => {
-    file.units.forEach((unit, unitIdx) => {
-      unit.segments.forEach((segment, segIdx) => {
+    (file.units || []).forEach((unit, unitIdx) => {
+      (unit.segments || []).forEach((segment, segIdx) => {
         rows.push({
           rowKey: `${file.id}:${unit.id}:${segment.id}`,
           fileIdx,
@@ -107,14 +109,85 @@ function downloadTextFile(filename: string, content: string, mime = "text/plain;
   URL.revokeObjectURL(url);
 }
 
-export function StudioPage() {
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const INSERT_ONLY_RULES = new Set([
+  "LQA-ICU-003",
+  "LQA-PH-001",
+  "LQA-PH-004",
+  "LQA-PH-005",
+  "LQA-TERM-001",
+  "LQA-TERM-003",
+]);
+
+function applySuggestionToTarget(currentTarget: string, issue: LqaIssue): string {
+  const suggestion = (issue.suggestion || "").trim();
+  if (!suggestion) return currentTarget;
+
+  // 1. Forbidden glossary term: replace the forbidden term quoted in the message
+  if (issue.rule_id === "LQA-TERM-002") {
+    const forbiddenMatch = issue.message.match(/Forbidden glossary term ['"]([^'"]+)['"]/i);
+    if (forbiddenMatch?.[1]) {
+      const re = new RegExp(escapeRegExp(forbiddenMatch[1]), "gi");
+      if (re.test(currentTarget)) {
+        return currentTarget.replace(re, suggestion);
+      }
+    }
+  }
+
+  // 2. Direct target excerpt replacement ONLY when the excerpt is a specific sub-span (not the whole segment)
+  if (
+    !INSERT_ONLY_RULES.has(issue.rule_id) &&
+    issue.target_excerpt &&
+    issue.target_excerpt.trim().length > 0 &&
+    issue.target_excerpt.trim() !== currentTarget.trim() &&
+    currentTarget.includes(issue.target_excerpt)
+  ) {
+    return currentTarget.replace(issue.target_excerpt, suggestion);
+  }
+
+  // 3. Empty target
+  if (!currentTarget.trim()) {
+    return suggestion;
+  }
+
+  // 4. Avoid duplicating an already-present token
+  if (currentTarget.includes(suggestion)) {
+    return currentTarget;
+  }
+
+  // 5. Missing placeholder, tag, or required term: insert cleanly before trailing punctuation
+  const trailingPunct = currentTarget.match(/([.!?…]+)\s*$/);
+  if (trailingPunct && trailingPunct.index !== undefined) {
+    const head = currentTarget.slice(0, trailingPunct.index).trimEnd();
+    return `${head} ${suggestion}${trailingPunct[1]}`;
+  }
+  return `${currentTarget.trimEnd()} ${suggestion}`;
+}
+
+export function StudioPage({ onNavigate }: StudioPageProps) {
   const [engine, setEngine] = useState<WasmEngineHandle | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<StudioTab>("cat");
+  const [activeTab, setActiveTab] = useState<StudioTab>(() => {
+    const qTab = readQueryParam("tab");
+    if (qTab === "icu" || qTab === "fluent" || qTab === "srx" || qTab === "cat") return qTab;
+    return "cat";
+  });
+
+  const initialSample = useMemo<DemoFileSpec>(() => {
+    const qSample = readQueryParam("sample");
+    if (qSample) {
+      const found = DEMO_FILES.find((s) => s.id === qSample || s.filename === qSample);
+      if (found) return found;
+    }
+    return DEMO_FILES[0];
+  }, []);
 
   // CAT Editor state
-  const [selectedSampleId, setSelectedSampleId] = useState<string>(DEMO_FILES[0].id);
-  const [currentFilename, setCurrentFilename] = useState<string>(DEMO_FILES[0].filename);
+  const [selectedSampleId, setSelectedSampleId] = useState<string>(initialSample.id);
+  const [currentFilename, setCurrentFilename] = useState<string>(initialSample.filename);
   const [doc, setDoc] = useState<BifolioDocument | null>(null);
   const [inspectMeta, setInspectMeta] = useState<{
     format?: string;
@@ -136,6 +209,7 @@ export function StudioPage() {
   const [sevFilter, setSevFilter] = useState<string>("all");
   const [showSarifPreview, setShowSarifPreview] = useState<boolean>(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [checkoutBusy, setCheckoutBusy] = useState<boolean>(false);
 
   // ICU & CLDR 49 tab state
   const [icuInput, setIcuInput] = useState<string>(DEFAULT_ICU_SAMPLE);
@@ -176,35 +250,76 @@ export function StudioPage() {
   const loadSourceIntoEditor = useCallback(
     (filename: string, content: string, sampleId?: string) => {
       if (!engine) return;
-      const res = engine.inspectFile(filename, content);
       setCurrentFilename(filename);
       if (sampleId) setSelectedSampleId(sampleId);
-      setInspectMeta({
-        format: res.format,
-        totalSegments: res.total_segments,
-        returnedSegments: res.returned_segments,
-        truncatedFreeTier: res.truncated_free_tier,
-        freeLimit: res.free_limit,
-        error: res.error,
-      });
-      if (res.ok && res.document) {
+      setExportStatus(null);
+
+      const ext = getExtension(filename);
+      if (UNSUPPORTED_BINARY_EXTS.has(ext)) {
+        setInspectMeta({
+          totalSegments: 0,
+          returnedSegments: 0,
+          truncatedFreeTier: false,
+          freeLimit: engine.freeLimit,
+          error: `Unsupported file format (.${ext}). Bifolio Browser Studio inspects plain-text localization formats: ${SUPPORTED_FORMATS_LIST}.`,
+        });
+        setDoc(null);
+        setActiveSegId(null);
+        return;
+      }
+
+      try {
+        const res = engine.inspectFile(filename, content);
+        const flat = res.ok && res.document ? flattenDocument(res.document) : [];
+
+        if (!res.ok || !res.document || flat.length === 0) {
+          const reason = res.error
+            ? res.error
+            : `No translatable segments were found in ${filename}.`;
+          setInspectMeta({
+            format: res.format,
+            totalSegments: res.total_segments || 0,
+            returnedSegments: 0,
+            truncatedFreeTier: false,
+            freeLimit: res.free_limit || engine.freeLimit,
+            error: `${reason} Supported formats: ${SUPPORTED_FORMATS_LIST}.`,
+          });
+          setDoc(null);
+          setActiveSegId(null);
+          return;
+        }
+
+        setInspectMeta({
+          format: res.format,
+          totalSegments: res.total_segments,
+          returnedSegments: res.returned_segments,
+          truncatedFreeTier: res.truncated_free_tier,
+          freeLimit: res.free_limit,
+          error: undefined,
+        });
         setDoc(res.document);
-        const flat = flattenDocument(res.document);
         setActiveSegId(flat[0]?.rowKey ?? null);
-      } else {
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Failed to parse file.";
+        setInspectMeta({
+          totalSegments: 0,
+          returnedSegments: 0,
+          truncatedFreeTier: false,
+          freeLimit: engine.freeLimit,
+          error: `${msg} Supported formats: ${SUPPORTED_FORMATS_LIST}.`,
+        });
         setDoc(null);
         setActiveSegId(null);
       }
-      setExportStatus(null);
     },
     [engine]
   );
 
   useEffect(() => {
     if (engine && !doc && !inspectMeta) {
-      loadSourceIntoEditor(DEMO_FILES[0].filename, DEMO_FILES[0].content, DEMO_FILES[0].id);
+      loadSourceIntoEditor(initialSample.filename, initialSample.content, initialSample.id);
     }
-  }, [engine, doc, inspectMeta, loadSourceIntoEditor]);
+  }, [engine, doc, inspectMeta, initialSample, loadSourceIntoEditor]);
 
   // Global Alt+P shortcut for Pseudo-L10n toggle
   useEffect(() => {
@@ -234,7 +349,7 @@ export function StudioPage() {
     if (!engine || !activeRow) return [];
     const srcText = richTextToPlain(activeRow.segment.source);
     const res = engine.fuzzyMatchMemory(srcText, DEMO_TM_CANDIDATES, 50);
-    return res.ok ? res.matches : [];
+    return res.ok && Array.isArray(res.matches) ? res.matches : [];
   }, [engine, activeRow]);
 
   const icuResult: IcuParseResponse | null = useMemo(() => {
@@ -324,13 +439,42 @@ export function StudioPage() {
     }
   };
 
+  const handleApplyIssueSuggestion = (issue: LqaIssue) => {
+    const matched = rows.find(
+      (r) => r.segment.id === issue.segment_id && (!issue.unit_id || r.unitId === issue.unit_id)
+    );
+    if (!matched || !issue.suggestion) return;
+    const currentText = richTextToPlain(matched.segment.target);
+    const updatedText = applySuggestionToTarget(currentText, issue);
+    handleTargetChange(matched, updatedText);
+    setActiveSegId(matched.rowKey);
+    setTimeout(() => {
+      textareaRefs.current[matched.rowKey]?.focus();
+    }, 0);
+  };
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const ext = getExtension(file.name);
+    if (UNSUPPORTED_BINARY_EXTS.has(ext)) {
+      loadSourceIntoEditor(file.name, "", "custom");
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const content = typeof reader.result === "string" ? reader.result : "";
       loadSourceIntoEditor(file.name, content, "custom");
+    };
+    reader.onerror = () => {
+      setInspectMeta({
+        totalSegments: 0,
+        returnedSegments: 0,
+        truncatedFreeTier: false,
+        freeLimit: engine?.freeLimit ?? 500,
+        error: `Could not read ${file.name}. Supported formats: ${SUPPORTED_FORMATS_LIST}.`,
+      });
     };
     reader.readAsText(file);
     e.target.value = "";
@@ -355,9 +499,10 @@ export function StudioPage() {
     }
   };
 
-  const handleDownloadSarif = () => {
-    if (!lqaResult?.sarif_json) return;
-    downloadTextFile(`${currentFilename}.sarif.json`, lqaResult.sarif_json, "application/json");
+  const handleBuyPro = async () => {
+    setCheckoutBusy(true);
+    await startCheckout("pro");
+    setCheckoutBusy(false);
   };
 
   const filteredIssues: LqaIssue[] = useMemo(() => {
@@ -370,56 +515,121 @@ export function StudioPage() {
     <div className="studio-shell">
       <div className="container">
         <div className="studio-toolbar">
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <h1 style={{ fontSize: "1.45rem" }}>Bifolio Browser Studio</h1>
-            <span
-              className={`wasm-badge${engine ? "" : " loading"}`}
-              data-testid="studio-wasm-status"
-            >
-              {engine
-                ? `WASM ${engine.version} · ${lqaResult?.rule_count ?? 44} LQA rules · ${engine.initMs} ms`
-                : "Initializing WASM..."}
-            </span>
+          <div className="studio-toolbar-row">
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <h1 style={{ fontSize: "1.35rem" }}>Bifolio Browser Studio</h1>
+              <span
+                className={`wasm-badge${engine ? "" : " loading"}`}
+                data-testid="studio-wasm-status"
+              >
+                {engine
+                  ? `WASM ${engine.version} · ${lqaResult?.rule_count ?? 44} LQA rules · ${engine.initMs} ms`
+                  : "Initializing WASM..."}
+              </span>
+            </div>
+
+            <div className="tab-bar" role="tablist" aria-label="Studio tools">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "cat"}
+                className={`tab-btn${activeTab === "cat" ? " active" : ""}`}
+                onClick={() => setActiveTab("cat")}
+              >
+                Bilingual CAT &amp; LQA
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "icu"}
+                className={`tab-btn${activeTab === "icu" ? " active" : ""}`}
+                onClick={() => setActiveTab("icu")}
+              >
+                ICU &amp; CLDR 49 Sandbox
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "fluent"}
+                className={`tab-btn${activeTab === "fluent" ? " active" : ""}`}
+                onClick={() => setActiveTab("fluent")}
+              >
+                Fluent .ftl Inspector
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "srx"}
+                className={`tab-btn${activeTab === "srx" ? " active" : ""}`}
+                onClick={() => setActiveTab("srx")}
+              >
+                SRX 2.0 &amp; Pseudo-L10n
+              </button>
+            </div>
           </div>
 
-          <div className="tab-bar" role="tablist" aria-label="Studio tools">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "cat"}
-              className={`tab-btn${activeTab === "cat" ? " active" : ""}`}
-              onClick={() => setActiveTab("cat")}
+          {activeTab === "cat" && (
+            <div
+              className="studio-controls-row"
+              aria-label="Seeded sample files and upload controls"
             >
-              Bilingual CAT &amp; LQA
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "icu"}
-              className={`tab-btn${activeTab === "icu" ? " active" : ""}`}
-              onClick={() => setActiveTab("icu")}
-            >
-              ICU &amp; CLDR 49 Sandbox
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "fluent"}
-              className={`tab-btn${activeTab === "fluent" ? " active" : ""}`}
-              onClick={() => setActiveTab("fluent")}
-            >
-              Fluent .ftl Inspector
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "srx"}
-              className={`tab-btn${activeTab === "srx" ? " active" : ""}`}
-              onClick={() => setActiveTab("srx")}
-            >
-              SRX 2.0 &amp; Pseudo-L10n
-            </button>
-          </div>
+              <label htmlFor="studio-sample-select" className="sr-only">
+                Choose a seeded sample file
+              </label>
+              <select
+                id="studio-sample-select"
+                data-testid="studio-sample-select"
+                className="select-input"
+                style={{ width: "auto", minWidth: 250, padding: "6px 10px", fontSize: "0.84rem" }}
+                value={selectedSampleId}
+                onChange={(e) => {
+                  const spec = DEMO_FILES.find((s) => s.id === e.target.value);
+                  if (spec) handleLoadSample(spec);
+                }}
+              >
+                {DEMO_FILES.map((spec) => (
+                  <option key={spec.id} value={spec.id}>
+                    {spec.label} ({spec.formatLabel})
+                  </option>
+                ))}
+                {selectedSampleId === "custom" && (
+                  <option value="custom">{currentFilename} (Uploaded)</option>
+                )}
+              </select>
+
+              <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
+                Upload File
+                <input
+                  data-testid="studio-file-upload"
+                  type="file"
+                  accept=".xlf,.xliff,.sdlxliff,.mqxliff,.po,.pot,.ftl,.xml,.json,.arb,.strings,.xcstrings,.yaml,.yml,.properties,.tmx,.tbx"
+                  style={{ display: "none" }}
+                  onChange={handleFileUpload}
+                />
+              </label>
+
+              <span className="local-trust-pill" data-testid="studio-local-guarantee">
+                100% local WebAssembly — files never leave your browser
+              </span>
+
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowPasteDrawer((v) => !v)}
+              >
+                {showPasteDrawer ? "Hide Paste" : "Paste"}
+              </button>
+
+              <button
+                type="button"
+                className={`btn btn-sm ${showPseudo ? "btn-ink" : "btn-ghost"}`}
+                onClick={() => setShowPseudo((v) => !v)}
+                title="Shortcut: Alt+P"
+              >
+                Pseudo-L10n: {showPseudo ? "ON" : "OFF"}
+              </button>
+            </div>
+          )}
         </div>
 
         {engineError && (
@@ -430,49 +640,6 @@ export function StudioPage() {
 
         {activeTab === "cat" && (
           <>
-            <div className="sample-strip" aria-label="Seeded sample files and upload controls">
-              <span className="field-label" style={{ marginBottom: 0, marginRight: 4 }}>
-                Seeded Files:
-              </span>
-              {DEMO_FILES.map((spec) => (
-                <button
-                  key={spec.id}
-                  type="button"
-                  className={`sample-pill${selectedSampleId === spec.id ? " active" : ""}`}
-                  onClick={() => handleLoadSample(spec)}
-                >
-                  {spec.label} ({spec.formatLabel})
-                </button>
-              ))}
-
-              <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
-                Upload File
-                <input
-                  type="file"
-                  accept=".xlf,.xliff,.sdlxliff,.mqxliff,.po,.pot,.ftl,.xml,.json,.arb,.strings,.xcstrings,.yaml,.yml,.properties,.tmx,.tbx"
-                  style={{ display: "none" }}
-                  onChange={handleFileUpload}
-                />
-              </label>
-
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setShowPasteDrawer((v) => !v)}
-              >
-                {showPasteDrawer ? "Hide Paste Box" : "Paste Raw File"}
-              </button>
-
-              <button
-                type="button"
-                className={`btn btn-sm ${showPseudo ? "btn-primary" : "btn-ghost"}`}
-                onClick={() => setShowPseudo((v) => !v)}
-                title="Shortcut: Alt+P"
-              >
-                Pseudo-L10n (Alt+P): {showPseudo ? "ON" : "OFF"}
-              </button>
-            </div>
-
             {showPasteDrawer && (
               <div className="panel-card" style={{ marginBottom: 16 }}>
                 <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -503,7 +670,7 @@ export function StudioPage() {
                 <textarea
                   aria-label="Paste raw localization file content"
                   className="text-area code-area"
-                  placeholder="Paste XLIFF 2.1, Gettext PO, Fluent .ftl, Android strings.xml, or JSON here..."
+                  placeholder="Paste XLIFF 2.1, Trados SDLXLIFF, Gettext PO, Fluent .ftl, Android strings.xml, or JSON here..."
                   value={pasteContent}
                   onChange={(e) => setPasteContent(e.target.value)}
                 />
@@ -511,16 +678,40 @@ export function StudioPage() {
             )}
 
             {inspectMeta?.truncatedFreeTier && (
-              <div className="alert-box warn" style={{ marginBottom: 16 }}>
-                Free browser tier displays the first {inspectMeta.freeLimit} of{" "}
-                {inspectMeta.totalSegments} segments in {currentFilename}. Upgrade to a Pro Seat
-                (£290/yr) for unlimited offline CLI and workbench segment processing.
+              <div
+                className="alert-box warn"
+                style={{
+                  marginBottom: 16,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <span>
+                  Showing {inspectMeta.freeLimit} of {inspectMeta.totalSegments} segments — unlock
+                  unlimited files &amp; SQLite TMX in Pro CLI.
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={checkoutBusy}
+                  onClick={handleBuyPro}
+                >
+                  Buy Pro (£290/yr)
+                </button>
               </div>
             )}
 
             {inspectMeta?.error && (
-              <div className="alert-box error" style={{ marginBottom: 16 }}>
-                Format error in {currentFilename}: {inspectMeta.error}
+              <div
+                className="alert-box error"
+                data-testid="studio-format-error"
+                role="alert"
+                style={{ marginBottom: 16 }}
+              >
+                <strong>Could not open {currentFilename}:</strong> {inspectMeta.error}
               </div>
             )}
 
@@ -553,7 +744,8 @@ export function StudioPage() {
                     )}
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-primary btn-sm"
+                      data-testid="studio-export-native"
                       onClick={handleExportNative}
                       disabled={!doc}
                     >
@@ -580,9 +772,9 @@ export function StudioPage() {
                 {rows.map((row, idx) => {
                   const segId = row.segment.id;
                   const segIssues =
-                    lqaResult?.report?.issues.filter(
+                    (lqaResult?.report?.issues || []).filter(
                       (i) => i.segment_id === segId && (!i.unit_id || i.unit_id === row.unitId)
-                    ) || [];
+                    );
                   const targetPlain = richTextToPlain(row.segment.target);
                   const pseudoOut =
                     showPseudo && engine
@@ -633,7 +825,7 @@ export function StudioPage() {
                       </div>
 
                       <div className="seg-cell">
-                        <label htmlFor={`cat-target-${row.unitId}-${segId}`} className="field-label">
+                        <label htmlFor={`cat-target-${row.unitId}-${segId}`} className="sr-only">
                           Target ({row.unitId} · {segId})
                         </label>
                         <textarea
@@ -643,7 +835,7 @@ export function StudioPage() {
                             textareaRefs.current[row.rowKey] = el;
                           }}
                           className="seg-target-input"
-                          rows={2}
+                          rows={3}
                           value={targetPlain}
                           onFocus={() => setActiveSegId(row.rowKey)}
                           onChange={(e) => handleTargetChange(row, e.target.value)}
@@ -700,7 +892,7 @@ export function StudioPage() {
                                 {m.score}% ({m.band})
                               </span>
                               {m.domain && <span className="badge">{m.domain}</span>}
-                              {m.diff_hints.slice(0, 3).map((hint, hIdx) => (
+                              {(m.diff_hints ?? []).slice(0, 3).map((hint, hIdx) => (
                                 <span key={hIdx} className="badge">
                                   {hint}
                                 </span>
@@ -726,29 +918,32 @@ export function StudioPage() {
                       ))}
                     </div>
                   )}
+
+                  <div className="tm-pro-note">
+                    <span>Load your own .tmx memory (105k+ segments in local SQLite) in Pro CLI.</span>
+                    <a
+                      href="/#pricing"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate("/", { hash: "pricing" });
+                      }}
+                    >
+                      View Pro CLI (£290/yr)
+                    </a>
+                  </div>
                 </div>
               </div>
 
               <aside className="rail-panel" aria-label="Live LQA diagnostics rail">
                 <div className="rail-header">
                   <strong>Live LQA Diagnostics</strong>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setShowSarifPreview((v) => !v)}
-                    >
-                      {showSarifPreview ? "Hide SARIF" : "View SARIF"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={!lqaResult?.sarif_json}
-                      onClick={handleDownloadSarif}
-                    >
-                      Export SARIF
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setShowSarifPreview((v) => !v)}
+                  >
+                    {showSarifPreview ? "Hide SARIF" : "View SARIF"}
+                  </button>
                 </div>
 
                 <div className="rail-body">
@@ -768,7 +963,7 @@ export function StudioPage() {
                     </span>
                   </div>
 
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <div className="sev-filter-grid" role="group" aria-label="Filter LQA issues by severity">
                     {["all", "critical", "error", "warning"].map((sev) => (
                       <button
                         key={sev}
@@ -783,6 +978,18 @@ export function StudioPage() {
                         )
                       </button>
                     ))}
+                  </div>
+
+                  <div className="pro-callout-bar">
+                    <span>Batch SARIF &amp; GitHub Actions gate in Pro CLI — £290/yr</span>
+                    <button
+                      type="button"
+                      className="btn btn-ink btn-sm"
+                      disabled={checkoutBusy}
+                      onClick={handleBuyPro}
+                    >
+                      Buy Pro
+                    </button>
                   </div>
 
                   <div
@@ -836,52 +1043,76 @@ export function StudioPage() {
                       </div>
                     ) : (
                       filteredIssues.map((issue, idx) => (
-                        <button
+                        <div
                           key={`${issue.rule_id}-${issue.segment_id}-${idx}`}
-                          type="button"
                           className={`issue-card sev-${issue.severity}`}
-                          onClick={() => {
-                            const matched = rows.find(
-                              (r) =>
-                                r.segment.id === issue.segment_id &&
-                                (!issue.unit_id || r.unitId === issue.unit_id)
-                            );
-                            if (matched) {
-                              setActiveSegId(matched.rowKey);
-                              textareaRefs.current[matched.rowKey]?.focus();
-                            }
-                          }}
                         >
                           <div
-                            style={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              gap: 6,
-                              marginBottom: 4,
-                              flexWrap: "wrap",
+                            className="issue-card-focus"
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              const matched = rows.find(
+                                (r) =>
+                                  r.segment.id === issue.segment_id &&
+                                  (!issue.unit_id || r.unitId === issue.unit_id)
+                              );
+                              if (matched) {
+                                setActiveSegId(matched.rowKey);
+                                textareaRefs.current[matched.rowKey]?.focus();
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                const matched = rows.find(
+                                  (r) =>
+                                    r.segment.id === issue.segment_id &&
+                                    (!issue.unit_id || r.unitId === issue.unit_id)
+                                );
+                                if (matched) {
+                                  setActiveSegId(matched.rowKey);
+                                  textareaRefs.current[matched.rowKey]?.focus();
+                                }
+                              }
                             }}
                           >
-                            <span className={`badge badge-${issue.severity}`}>{issue.rule_id}</span>
-                            <span className="badge">
-                              {issue.unit_id ? `${issue.unit_id}:${issue.segment_id}` : issue.segment_id} · {issue.mqm}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: "0.86rem", lineHeight: 1.45 }}>
-                            {issue.message}
-                          </div>
-                          {issue.suggestion && (
                             <div
                               style={{
-                                marginTop: 4,
-                                fontSize: "0.78rem",
-                                color: "var(--indigo)",
-                                fontFamily: "var(--font-mono)",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                gap: 6,
+                                marginBottom: 4,
+                                flexWrap: "wrap",
                               }}
                             >
-                              Suggestion: {issue.suggestion}
+                              <span className={`badge badge-${issue.severity}`}>{issue.rule_id}</span>
+                              <span className="badge">
+                                {issue.unit_id ? `${issue.unit_id}:${issue.segment_id}` : issue.segment_id} ·{" "}
+                                {issue.mqm}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: "0.86rem", lineHeight: 1.45 }}>
+                              {issue.message}
+                            </div>
+                          </div>
+
+                          {issue.suggestion && (
+                            <div className="issue-card-suggestion-row">
+                              <span className="issue-card-suggestion-text">
+                                Suggestion: {issue.suggestion}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                data-testid={`apply-suggestion-${issue.rule_id}-${issue.segment_id}`}
+                                onClick={() => handleApplyIssueSuggestion(issue)}
+                              >
+                                Apply
+                              </button>
                             </div>
                           )}
-                        </button>
+                        </div>
                       ))
                     )}
                   </div>
@@ -919,7 +1150,7 @@ export function StudioPage() {
 
               <div>
                 <div className="field-label">
-                  Extracted Placeholders ({icuResult?.placeholders.length ?? 0})
+                  Extracted Placeholders ({(icuResult?.placeholders || []).length})
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {(icuResult?.placeholders || []).map((ph, idx) => (
@@ -996,7 +1227,7 @@ export function StudioPage() {
                     <div className="mqm-score-num">{pluralResult.category}</div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                    {pluralResult.required_categories.map((cat) => (
+                    {(pluralResult.required_categories || []).map((cat) => (
                       <span
                         key={cat}
                         className={`badge ${cat === pluralResult.category ? "badge-ok" : ""}`}
@@ -1029,8 +1260,8 @@ export function StudioPage() {
                 <h2 style={{ fontSize: "1.35rem" }}>Mozilla Fluent 1.0 (.ftl) Source</h2>
                 <span className={`badge ${fluentResult?.ok ? "badge-ok" : "badge-critical"}`}>
                   {fluentResult?.ok
-                    ? `Valid · ${fluentResult.messages.length} messages · ${fluentResult.terms.length} terms`
-                    : `${fluentResult?.diagnostics.length ?? 0} diagnostics`}
+                    ? `Valid · ${(fluentResult.messages || []).length} messages · ${(fluentResult.terms || []).length} terms`
+                    : `${(fluentResult?.diagnostics || []).length} diagnostics`}
                 </span>
               </div>
               <textarea
@@ -1145,7 +1376,7 @@ export function StudioPage() {
                       <span className="badge badge-info">{res.mode.toUpperCase()}</span>
                       <span className="badge">
                         {Math.round(res.expansion_actual * 100)}% length ·{" "}
-                        {res.preserved_placeholders.length} preserved
+                        {(res.preserved_placeholders || []).length} preserved
                       </span>
                     </div>
                     <div
