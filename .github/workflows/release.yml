@@ -24,7 +24,7 @@ jobs:
             archive: tar.gz
             bin: bifolio
           - target: aarch64-unknown-linux-musl
-            os: ubuntu-latest
+            os: ubuntu-24.04-arm
             archive: tar.gz
             bin: bifolio
           - target: aarch64-apple-darwin
@@ -49,11 +49,11 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install Linux musl cross tools
-        if: matrix.os == 'ubuntu-latest'
+      - name: Install Linux musl tools
+        if: startsWith(matrix.os, 'ubuntu-')
         run: |
           sudo apt-get update
-          sudo apt-get install -y musl-tools gcc-aarch64-linux-gnu
+          sudo apt-get install -y musl-tools
 
       - name: Cache Cargo registry & build artifacts
         uses: Swatinem/rust-cache@v2
@@ -67,12 +67,12 @@ jobs:
       - name: Build bifolio CLI (Linux aarch64 musl)
         if: matrix.target == 'aarch64-unknown-linux-musl'
         env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-linux-gnu-gcc
-          CC_aarch64_unknown_linux_musl: aarch64-linux-gnu-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+          CC_aarch64_unknown_linux_musl: musl-gcc
         run: cargo build --release --bin bifolio --target aarch64-unknown-linux-musl
 
       - name: Build bifolio CLI (macOS / Windows)
-        if: matrix.os != 'ubuntu-latest'
+        if: "!startsWith(matrix.os, 'ubuntu-')"
         run: cargo build --release --bin bifolio --target ${{ matrix.target }}
 
       - name: Package Unix archive
@@ -117,6 +117,6 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
+          draft: false
           generate_release_notes: true
           files: release-assets/*
