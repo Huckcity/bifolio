@@ -159,6 +159,7 @@ dependencies = [
  "bifolio-licence",
  "bifolio-lqa",
  "bifolio-srx",
+ "bifolio-sync",
  "bifolio-tm",
  "chrono",
  "clap",

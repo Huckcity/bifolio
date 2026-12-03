@@ -19,6 +19,7 @@ bifolio-icu = { workspace = true }
 bifolio-licence = { workspace = true }
 bifolio-lqa = { workspace = true }
 bifolio-srx = { workspace = true }
+bifolio-sync = { workspace = true }
 bifolio-tm = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }

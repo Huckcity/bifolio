@@ -18,6 +18,12 @@ use bifolio_icu::{DefaultIcuEngine, parse_ftl_summary};
 use bifolio_licence::Ed25519LicenceVerifier;
 use bifolio_lqa::DefaultLqaChecker;
 use bifolio_srx::SrxSegmenter;
+use bifolio_sync::{
+    AlignConfig, ReimportOptions, ReviewPackOptions, align_parallel_texts, emit_bifolio_toml,
+    export_csv, export_html_review_pack, export_tsv, import_crowdin_bundle, import_lokalise_json,
+    parse_bifolio_toml, parse_mqxliff, parse_sdlxliff, plan_sync, reimport_csv, reimport_tsv,
+    resolve_target_path, semantic_diff,
+};
 use bifolio_tm::SqliteTmStore;
 use chrono::Utc;
 use clap::{Parser, Subcommand};
@@ -220,6 +226,68 @@ enum Commands {
     Licence {
         #[command(subcommand)]
         action: LicenceAction,
+    },
+    /// Structural semantic bilingual diff between two localization files
+    Diff {
+        base: PathBuf,
+        head: PathBuf,
+        #[arg(long, default_value = "auto")]
+        format: String,
+        #[arg(long)]
+        markdown: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Align two parallel monolingual texts using Gale-Church + anchor alignment into TMX 1.4b
+    Align {
+        source_file: PathBuf,
+        target_file: PathBuf,
+        #[arg(long)]
+        source: String,
+        #[arg(long)]
+        target: String,
+        #[arg(short = 'o', long)]
+        output: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Migrate incumbent packages (SDLXLIFF, MQXLIFF, Lokalise JSON, Crowdin bundle) to Bifolio XLIFF 2.1
+    Migrate {
+        input: PathBuf,
+        #[arg(long)]
+        from: String,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        #[arg(long)]
+        source: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export printable HTML/TSV/CSV bilingual review pack or re-import an edited TSV/CSV sheet
+    ReviewPack {
+        file: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        #[arg(long, default_value = "auto")]
+        format: String,
+        #[arg(long, default_value = "html")]
+        kind: String,
+        #[arg(long)]
+        base: Option<PathBuf>,
+        #[arg(long)]
+        reimport: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Compute multi-locale coverage, stale/missing segments, and CI gate plan from bifolio.toml
+    SyncPlan {
+        manifest: PathBuf,
+        #[arg(long)]
+        root: Option<PathBuf>,
+        #[arg(long)]
+        markdown: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -1178,6 +1246,329 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     Ok(ExitCode::SUCCESS)
                 }
             }
+        }
+        Commands::Diff {
+            base,
+            head,
+            format,
+            markdown,
+            json,
+        } => {
+            let fmt_b = resolve_format(&format, &base)?;
+            let fmt_h = resolve_format(&format, &head)?;
+            let base_doc = codec.parse(&fs::read(&base)?, fmt_b)?;
+            let head_doc = codec.parse(&fs::read(&head)?, fmt_h)?;
+            let diff = semantic_diff(
+                &base_doc,
+                &head_doc,
+                &base.display().to_string(),
+                &head.display().to_string(),
+            )?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&diff)?);
+            } else if markdown {
+                println!("{}", diff.render_pr_markdown());
+            } else {
+                println!(
+                    "entries={} added={} removed={} mod_source={} mod_target={} words_delta={}",
+                    diff.entries.len(),
+                    diff.added_count,
+                    diff.removed_count,
+                    diff.modified_source_count,
+                    diff.modified_target_count,
+                    diff.word_delta.source_words_net
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Align {
+            source_file,
+            target_file,
+            source,
+            target,
+            output,
+            json,
+        } => {
+            let src_text = fs::read_to_string(&source_file)?;
+            let trg_text = fs::read_to_string(&target_file)?;
+            let src_loc = LocaleId::parse(&source)?;
+            let trg_loc = LocaleId::parse(&target)?;
+            let res = align_parallel_texts(
+                &src_text,
+                &trg_text,
+                &src_loc,
+                &trg_loc,
+                &AlignConfig::default(),
+            )?;
+            if let Some(ref out_tmx) = output {
+                if let Some(parent) = out_tmx.parent()
+                    && !parent.as_os_str().is_empty()
+                {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(out_tmx, emit_tmx_units(&res.tm_units, &src_loc))?;
+            }
+            if json {
+                println!("{}", serde_json::to_string_pretty(&res)?);
+            } else {
+                println!(
+                    "aligned pairs={} tm_units={} mean_confidence={:.3}",
+                    res.pairs.len(),
+                    res.tm_units.len(),
+                    res.mean_confidence
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Migrate {
+            input,
+            from,
+            output,
+            source,
+            json,
+        } => {
+            let kind = from.trim().to_ascii_lowercase();
+            match kind.as_str() {
+                "sdlxliff" | "mqxliff" => {
+                    let bytes = fs::read(&input)?;
+                    let doc = if kind == "sdlxliff" {
+                        parse_sdlxliff(&bytes)?
+                    } else {
+                        parse_mqxliff(&bytes)?
+                    };
+                    let out_bytes = codec.emit(&doc, SourceFormat::Xliff21)?;
+                    if let Some(parent) = output.parent()
+                        && !parent.as_os_str().is_empty()
+                    {
+                        fs::create_dir_all(parent)?;
+                    }
+                    fs::write(&output, out_bytes)?;
+                    if json {
+                        let out = serde_json::json!({
+                            "ok": true,
+                            "from": kind,
+                            "input": input.display().to_string(),
+                            "output": output.display().to_string(),
+                            "segments": doc.total_segments()
+                        });
+                        println!("{}", serde_json::to_string_pretty(&out)?);
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                "lokalise" => {
+                    let raw = fs::read_to_string(&input)?;
+                    let default_src = source.as_deref().map(LocaleId::parse).transpose()?;
+                    let bundle = import_lokalise_json(&raw, default_src.as_ref())?;
+                    fs::create_dir_all(&output)?;
+                    fs::write(
+                        output.join("bifolio.toml"),
+                        emit_bifolio_toml(&bundle.manifest),
+                    )?;
+                    for (idx, doc) in bundle.documents.iter().enumerate() {
+                        let lang = doc
+                            .target_locale
+                            .as_ref()
+                            .map(LocaleId::canonical)
+                            .unwrap_or_else(|| format!("doc_{idx}"));
+                        let xlf = codec.emit(doc, SourceFormat::Xliff21)?;
+                        fs::write(output.join(format!("{lang}.xlf")), xlf)?;
+                    }
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&bundle.report)?);
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                "crowdin" => {
+                    let yml_path = if input.is_dir() {
+                        input.join("crowdin.yml")
+                    } else {
+                        input.clone()
+                    };
+                    let base_dir = yml_path
+                        .parent()
+                        .map(Path::to_path_buf)
+                        .unwrap_or_else(|| PathBuf::from("."));
+                    let yml_text = fs::read_to_string(&yml_path)?;
+                    let mut files_map = BTreeMap::new();
+                    let mut all_paths = Vec::new();
+                    collect_files(&base_dir, &mut all_paths)?;
+                    for fp in all_paths {
+                        if fp == yml_path {
+                            continue;
+                        }
+                        if let Ok(rel) = fp.strip_prefix(&base_dir)
+                            && let Ok(content) = fs::read_to_string(&fp)
+                        {
+                            files_map.insert(rel.display().to_string(), content);
+                        }
+                    }
+                    let src_loc = LocaleId::parse(source.as_deref().unwrap_or("en"))?;
+                    let bundle = import_crowdin_bundle(
+                        &yml_text,
+                        &files_map,
+                        &src_loc,
+                        &[],
+                        "migrated-crowdin",
+                    )?;
+                    fs::create_dir_all(&output)?;
+                    fs::write(
+                        output.join("bifolio.toml"),
+                        emit_bifolio_toml(&bundle.manifest),
+                    )?;
+                    for (idx, doc) in bundle.documents.iter().enumerate() {
+                        let lang = doc
+                            .target_locale
+                            .as_ref()
+                            .map(LocaleId::canonical)
+                            .unwrap_or_else(|| format!("doc_{idx}"));
+                        let xlf = codec.emit(doc, SourceFormat::Xliff21)?;
+                        fs::write(output.join(format!("{lang}.xlf")), xlf)?;
+                    }
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&bundle.report)?);
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                other => Err(BifolioError::UnsupportedFormat(format!(
+                    "unsupported migration source '{other}' (expected sdlxliff, mqxliff, lokalise, crowdin)"
+                ))),
+            }
+        }
+        Commands::ReviewPack {
+            file,
+            output,
+            format,
+            kind,
+            base,
+            reimport,
+            json,
+        } => {
+            let fmt = resolve_format(&format, &file)?;
+            let doc = codec.parse(&fs::read(&file)?, fmt)?;
+            if let Some(parent) = output.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            if let Some(sheet_path) = reimport {
+                let sheet_text = fs::read_to_string(&sheet_path)?;
+                let is_csv = sheet_path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("csv"))
+                    || kind.eq_ignore_ascii_case("csv");
+                let report = if is_csv {
+                    reimport_csv(&doc, &sheet_text, &ReimportOptions::default())?
+                } else {
+                    reimport_tsv(&doc, &sheet_text, &ReimportOptions::default())?
+                };
+                let out_bytes = codec.emit(&report.document, fmt)?;
+                fs::write(&output, out_bytes)?;
+                if json {
+                    let out = serde_json::json!({
+                        "ok": true,
+                        "output": output.display().to_string(),
+                        "total_rows": report.total_rows,
+                        "updated_segments": report.updated_segments,
+                        "reviewed_segments": report.reviewed_segments,
+                        "skipped_locked": report.skipped_locked
+                    });
+                    println!("{}", serde_json::to_string_pretty(&out)?);
+                }
+            } else {
+                let diff_opt = match base {
+                    Some(ref bp) => {
+                        let base_doc = codec.parse(&fs::read(bp)?, fmt)?;
+                        Some(semantic_diff(
+                            &base_doc,
+                            &doc,
+                            &bp.display().to_string(),
+                            &file.display().to_string(),
+                        )?)
+                    }
+                    None => None,
+                };
+                let opts = ReviewPackOptions::default();
+                let rendered = match kind.trim().to_ascii_lowercase().as_str() {
+                    "tsv" => export_tsv(&doc, &opts),
+                    "csv" => export_csv(&doc, &opts),
+                    _ => export_html_review_pack(&doc, diff_opt.as_ref(), &opts),
+                };
+                fs::write(&output, rendered)?;
+                if json {
+                    let out = serde_json::json!({
+                        "ok": true,
+                        "kind": kind,
+                        "output": output.display().to_string(),
+                        "segments": doc.total_segments()
+                    });
+                    println!("{}", serde_json::to_string_pretty(&out)?);
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::SyncPlan {
+            manifest,
+            root,
+            markdown,
+            json,
+        } => {
+            let manifest_text = fs::read_to_string(&manifest)?;
+            let parsed = parse_bifolio_toml(&manifest_text)?;
+            let root_dir = root.unwrap_or_else(|| {
+                manifest
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| PathBuf::from("."))
+            });
+            let mut source_docs = Vec::new();
+            let mut target_docs: BTreeMap<LocaleId, Vec<Document>> = BTreeMap::new();
+            let mut all_files = Vec::new();
+            if root_dir.is_dir() {
+                collect_files(&root_dir, &mut all_files)?;
+            }
+            for mapping in &parsed.files {
+                let src_candidate = root_dir.join(&mapping.source);
+                if src_candidate.is_file()
+                    && let Some(fmt) = SourceFormat::from_path_hint(&mapping.source)
+                {
+                    let mut sdoc = codec.parse(&fs::read(&src_candidate)?, fmt)?;
+                    sdoc.source_locale = parsed.project.source_locale.clone();
+                    source_docs.push(sdoc);
+                }
+                for loc in &parsed.project.target_locales {
+                    let resolved = resolve_target_path(&mapping.target, &mapping.source, loc);
+                    let trg_candidate = root_dir.join(&resolved);
+                    if trg_candidate.is_file()
+                        && let Some(fmt) = SourceFormat::from_path_hint(&resolved)
+                    {
+                        let mut tdoc = codec.parse(&fs::read(&trg_candidate)?, fmt)?;
+                        tdoc.target_locale = Some(loc.clone());
+                        target_docs.entry(loc.clone()).or_default().push(tdoc);
+                    }
+                }
+            }
+            let plan = plan_sync(&parsed, &source_docs, &target_docs, None)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&plan)?);
+            } else if markdown {
+                println!("{}", plan.render_summary_markdown());
+            } else {
+                println!(
+                    "project={} coverage={:.1}% missing={} stale={} ci_passed={}",
+                    plan.project_name,
+                    plan.overall_coverage_pct,
+                    plan.total_missing_segments,
+                    plan.total_stale_segments,
+                    plan.ci_passed
+                );
+            }
+            Ok(if plan.ci_passed {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(2)
+            })
         }
     }
 }
