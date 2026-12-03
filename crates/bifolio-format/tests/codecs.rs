@@ -348,3 +348,21 @@ fn apple_strings_xcstrings_json_arb_yaml_properties_and_ftl() {
     assert_eq!(summary.messages[0].variables, vec!["user"]);
     assert_eq!(summary.messages[0].attributes, vec!["title"]);
 }
+
+#[test]
+fn android_xml_multiple_leading_boms_no_panic_and_roundtrip() {
+    let codec = MultiFormatCodec;
+
+    // Exact 7-byte fuzz regression input (ef bb bf ef bb bf 6d) — must return Err, never panic.
+    let fuzz_crash = b"\xef\xbb\xbf\xef\xbb\xbfm";
+    assert!(codec.parse(fuzz_crash, SourceFormat::AndroidXml).is_err());
+
+    // Valid Android XML preceded by multiple UTF-8 BOMs — lossless round-trip preserved.
+    let double_bom_xml = "\u{feff}\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <string name=\"k\">Hello</string>\n</resources>\n";
+    let doc = codec
+        .parse(double_bom_xml.as_bytes(), SourceFormat::AndroidXml)
+        .expect("double-BOM valid Android XML parses cleanly");
+    assert_eq!(doc.files[0].units.len(), 1);
+    let emitted = String::from_utf8(codec.emit(&doc, SourceFormat::AndroidXml).unwrap()).unwrap();
+    assert_eq!(emitted, double_bom_xml);
+}

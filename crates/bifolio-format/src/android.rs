@@ -64,14 +64,20 @@ enum ContainerKind {
 /// Parse an Android `strings.xml` resource file into a lossless skeleton-backed `Document`.
 pub fn parse_android_xml(text: &str) -> Result<Document> {
     let bom = text.starts_with('\u{feff}');
-    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let after_first = text.strip_prefix('\u{feff}').unwrap_or(text);
+    // Strip any additional leading BOMs before passing to `quick_xml::Reader::from_str`
+    // (which strips a leading UTF-8 BOM internally without advancing `buffer_position()`),
+    // preserving them verbatim in `raw_skel` for lossless round-trips.
+    let body = after_first.trim_start_matches('\u{feff}');
+    let extra_boms = &after_first[..after_first.len() - body.len()];
     let line_ending = detect_line_ending(body);
 
     let mut reader = Reader::from_str(body);
     reader.config_mut().trim_text(false);
 
     let mut units: Vec<TranslationUnit> = Vec::new();
-    let mut raw_skel = String::with_capacity(body.len());
+    let mut raw_skel = String::with_capacity(after_first.len());
+    raw_skel.push_str(extra_boms);
     let mut slots: Vec<SkeletonSlot> = Vec::new();
 
     let mut container = ContainerKind::None;
@@ -85,12 +91,21 @@ pub fn parse_android_xml(text: &str) -> Result<Document> {
 
     loop {
         let ev = reader.read_event();
-        let cur_pos = reader.buffer_position() as usize;
+        let cur_pos = (reader.buffer_position() as usize).min(body.len());
+        let slice_span = |start: usize, end: usize| -> Result<&str> {
+            body.get(start..end)
+                .ok_or_else(|| BifolioError::FormatParse {
+                    format: "android_xml".to_string(),
+                    message: format!("invalid UTF-8 slice boundary {start}..{end}"),
+                    line: None,
+                    column: None,
+                })
+        };
 
         match ev {
             Ok(Event::Start(ref e)) => {
                 let local = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
-                let raw_slice = &body[last_pos..cur_pos];
+                let raw_slice = slice_span(last_pos, cur_pos)?;
 
                 if in_item || matches!(container, ContainerKind::String { .. }) {
                     // Inline child tag inside <string> or <item> (e.g., <xliff:g>, <b>, <i>, <a>)
@@ -172,7 +187,7 @@ pub fn parse_android_xml(text: &str) -> Result<Document> {
             }
             Ok(Event::Empty(ref e)) => {
                 let local = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
-                let raw_slice = &body[last_pos..cur_pos];
+                let raw_slice = slice_span(last_pos, cur_pos)?;
 
                 if in_item || matches!(container, ContainerKind::String { .. }) {
                     tag_counter += 1;
@@ -277,7 +292,7 @@ pub fn parse_android_xml(text: &str) -> Result<Document> {
                 }
             }
             Ok(Event::Text(ref e)) => {
-                let raw_slice = &body[last_pos..cur_pos];
+                let raw_slice = slice_span(last_pos, cur_pos)?;
                 if in_item || matches!(container, ContainerKind::String { .. }) {
                     let s = e.unescape().map_err(|err| BifolioError::FormatParse {
                         format: "android_xml".to_string(),
@@ -291,7 +306,7 @@ pub fn parse_android_xml(text: &str) -> Result<Document> {
                 }
             }
             Ok(Event::CData(ref e)) => {
-                let raw_slice = &body[last_pos..cur_pos];
+                let raw_slice = slice_span(last_pos, cur_pos)?;
                 if in_item || matches!(container, ContainerKind::String { .. }) {
                     let s = String::from_utf8_lossy(e.as_ref());
                     push_text_part(&mut cur_parts, &s);
@@ -300,7 +315,7 @@ pub fn parse_android_xml(text: &str) -> Result<Document> {
                 }
             }
             Ok(Event::Comment(_)) => {
-                let raw_slice = &body[last_pos..cur_pos];
+                let raw_slice = slice_span(last_pos, cur_pos)?;
                 if in_item || matches!(container, ContainerKind::String { .. }) {
                     tag_counter += 1;
                     cur_parts.push(TextPart::Tag(InlineTag {
@@ -322,7 +337,7 @@ pub fn parse_android_xml(text: &str) -> Result<Document> {
             }
             Ok(Event::End(ref e)) => {
                 let local = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
-                let raw_slice = &body[last_pos..cur_pos];
+                let raw_slice = slice_span(last_pos, cur_pos)?;
 
                 if inner_depth > 0 {
                     inner_depth -= 1;
@@ -461,11 +476,13 @@ pub fn parse_android_xml(text: &str) -> Result<Document> {
                 }
             }
             Ok(Event::Eof) => {
-                raw_skel.push_str(&body[last_pos..]);
+                if let Some(tail) = body.get(last_pos..) {
+                    raw_skel.push_str(tail);
+                }
                 break;
             }
             Ok(_) => {
-                raw_skel.push_str(&body[last_pos..cur_pos]);
+                raw_skel.push_str(slice_span(last_pos, cur_pos)?);
             }
             Err(e) => {
                 return Err(BifolioError::FormatParse {
