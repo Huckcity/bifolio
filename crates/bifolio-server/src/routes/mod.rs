@@ -13,7 +13,8 @@ use axum::{Json, Router, middleware};
 use chrono::Utc;
 
 use crate::AppState;
-use crate::rate_limit::{rate_limit_middleware, security_headers_middleware};
+use crate::rate_limit::{cors_middleware, rate_limit_middleware, security_headers_middleware};
+use crate::static_files::serve_spa_request;
 use crate::ws::project_ws_handler;
 
 /// `GET /health` — lightweight liveness probe.
@@ -30,8 +31,9 @@ async fn health() -> Json<serde_json::Value> {
 /// request body size limits, token-bucket rate limiting, and security response headers.
 pub fn build_router(state: AppState) -> Router {
     let max_body = state.config.max_body_bytes;
+    let static_dir = state.config.static_dir.clone();
 
-    Router::new()
+    let mut router = Router::new()
         // Health check
         .route("/health", get(health))
         // Auth, RBAC members & immutable audit logs
@@ -132,13 +134,23 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/billing/licence", post(billing::apply_licence))
         .route("/api/v1/billing/webhook", post(billing::stripe_webhook))
         // Authenticated, Tenant-Scoped WebSocket Collaboration
-        .route("/ws/projects/{id}", get(project_ws_handler))
-        // Hardening layers (applied inside-out: body limit -> rate limiter -> security headers)
+        .route("/ws/projects/{id}", get(project_ws_handler));
+
+    if let Some(dir) = static_dir {
+        router = router.fallback(move |req| {
+            let root = dir.clone();
+            async move { serve_spa_request(root, req).await }
+        });
+    }
+
+    // Hardening layers (applied inside-out: body limit -> rate limiter -> CORS -> security headers)
+    router
         .layer(DefaultBodyLimit::max(max_body))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             rate_limit_middleware,
         ))
+        .layer(middleware::from_fn(cors_middleware))
         .layer(middleware::from_fn(security_headers_middleware))
         .with_state(state)
 }

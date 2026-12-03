@@ -65,6 +65,8 @@ pub struct ServerConfig {
     pub stripe_webhook_tolerance_secs: i64,
     /// Whether to trust `X-Forwarded-For` when identifying client IP for rate limiting.
     pub trust_proxy_headers: bool,
+    /// Optional directory containing the built Web SPA (`web/dist`) to serve alongside `/api/v1/*`.
+    pub static_dir: Option<PathBuf>,
 }
 
 impl fmt::Debug for ServerConfig {
@@ -91,6 +93,7 @@ impl fmt::Debug for ServerConfig {
                 &self.stripe_webhook_tolerance_secs,
             )
             .field("trust_proxy_headers", &self.trust_proxy_headers)
+            .field("static_dir", &self.static_dir)
             .finish()
     }
 }
@@ -110,6 +113,7 @@ impl Default for ServerConfig {
             allow_live_stripe: false,
             stripe_webhook_tolerance_secs: DEFAULT_WEBHOOK_TOLERANCE_SECS,
             trust_proxy_headers: false,
+            static_dir: None,
         }
     }
 }
@@ -187,8 +191,81 @@ impl ServerConfig {
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
 
+        if let Ok(static_dir) = std::env::var("BIFOLIO_STATIC_DIR")
+            && !static_dir.trim().is_empty()
+        {
+            cfg.static_dir = Some(PathBuf::from(static_dir.trim()));
+        }
+
         cfg.validate_stripe_guard()?;
         Ok(cfg)
+    }
+
+    /// Apply command-line overrides (`--static-dir`, `--bind`, `--db`) on top of environment values.
+    /// Returns `Ok(true)` if `--help` / `-h` was requested and usage was printed.
+    pub fn apply_cli_args<I, S>(&mut self, args: I) -> Result<bool, String>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let mut iter = args.into_iter().map(Into::into);
+        while let Some(arg) = iter.next() {
+            if arg == "-h" || arg == "--help" {
+                println!(
+                    "Usage: bifolio-server [--bind <ADDR>] [--db <PATH>] [--static-dir <DIR>]\n\
+                     \n\
+                     Options:\n\
+                       --bind <ADDR>        TCP bind address (env: BIFOLIO_BIND_ADDR, default: 127.0.0.1:8080)\n\
+                       --db <PATH>          SQLite WAL database path (env: BIFOLIO_DB_PATH, default: in-memory)\n\
+                       --static-dir <DIR>   Static Web SPA directory (env: BIFOLIO_STATIC_DIR)\n\
+                       -h, --help           Show this help message"
+                );
+                return Ok(true);
+            } else if let Some(val) = arg.strip_prefix("--static-dir=") {
+                if val.trim().is_empty() {
+                    return Err("--static-dir requires a non-empty directory path".to_string());
+                }
+                self.static_dir = Some(PathBuf::from(val.trim()));
+            } else if arg == "--static-dir" {
+                let val = iter
+                    .next()
+                    .ok_or_else(|| "--static-dir requires a directory path".to_string())?;
+                if val.trim().is_empty() {
+                    return Err("--static-dir requires a non-empty directory path".to_string());
+                }
+                self.static_dir = Some(PathBuf::from(val.trim()));
+            } else if let Some(val) = arg.strip_prefix("--bind=") {
+                self.bind_addr = val
+                    .parse::<SocketAddr>()
+                    .map_err(|e| format!("invalid --bind '{val}': {e}"))?;
+            } else if arg == "--bind" {
+                let val = iter
+                    .next()
+                    .ok_or_else(|| "--bind requires a socket address".to_string())?;
+                self.bind_addr = val
+                    .parse::<SocketAddr>()
+                    .map_err(|e| format!("invalid --bind '{val}': {e}"))?;
+            } else if let Some(val) = arg.strip_prefix("--db=") {
+                if val.trim().is_empty() {
+                    return Err("--db requires a non-empty file path".to_string());
+                }
+                self.db_path = Some(PathBuf::from(val.trim()));
+            } else if arg == "--db" {
+                let val = iter
+                    .next()
+                    .ok_or_else(|| "--db requires a file path".to_string())?;
+                if val.trim().is_empty() {
+                    return Err("--db requires a non-empty file path".to_string());
+                }
+                self.db_path = Some(PathBuf::from(val.trim()));
+            } else {
+                return Err(format!(
+                    "unrecognized argument '{arg}' (pass --help for usage)"
+                ));
+            }
+        }
+        self.validate_stripe_guard()?;
+        Ok(false)
     }
 
     /// Enforce the live-Stripe code guard: refuse any `sk_live_` or `rk_live_` key unless
@@ -227,6 +304,7 @@ impl ServerConfig {
             allow_live_stripe: false,
             stripe_webhook_tolerance_secs: DEFAULT_WEBHOOK_TOLERANCE_SECS,
             trust_proxy_headers: true,
+            static_dir: None,
         }
     }
 }

@@ -15,6 +15,7 @@ import {
 } from "./pages/SeoLandingPages";
 import { StudioPage } from "./pages/StudioPage";
 import { SuccessPage } from "./pages/SuccessPage";
+import { TmsPage } from "./pages/TmsPage";
 
 export function App() {
   const [route, navigate] = useRoute();
@@ -33,6 +34,11 @@ export function App() {
         {route === "/studio" && (
           <ErrorBoundary scope="Browser Studio">
             <StudioPage onNavigate={navigate} />
+          </ErrorBoundary>
+        )}
+        {route === "/tms" && (
+          <ErrorBoundary scope="Team TMS">
+            <TmsPage onNavigate={navigate} />
           </ErrorBoundary>
         )}
         {route === "/compare" && <ComparePage onNavigate={navigate} />}

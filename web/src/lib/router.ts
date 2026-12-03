@@ -4,6 +4,7 @@ import routeMeta from "./route-meta.json";
 export type AppRoute =
   | "/"
   | "/studio"
+  | "/tms"
   | "/compare"
   | "/docs"
   | "/xliff-editor"
@@ -18,6 +19,7 @@ export type AppRoute =
 const KNOWN_ROUTES: AppRoute[] = [
   "/",
   "/studio",
+  "/tms",
   "/compare",
   "/docs",
   "/xliff-editor",

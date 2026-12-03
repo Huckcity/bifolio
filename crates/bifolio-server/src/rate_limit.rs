@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use axum::extract::{Request, State};
-use axum::http::header::{AUTHORIZATION, HeaderName, HeaderValue};
+use axum::http::header::{AUTHORIZATION, HeaderName, HeaderValue, ORIGIN, VARY};
+use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
@@ -194,6 +195,7 @@ fn apply_rate_headers(mut resp: Response, decision: RateLimitDecision) -> Respon
 /// Axum middleware attaching strict security response headers and a correlation `X-Request-Id`.
 pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
     let request_id = Uuid::new_v4().to_string();
+    let path = req.uri().path().to_string();
     let mut resp = next.run(req).await;
     let headers = resp.headers_mut();
 
@@ -209,11 +211,14 @@ pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
         HeaderName::from_static("referrer-policy"),
         HeaderValue::from_static("strict-origin-when-cross-origin"),
     );
+    let csp = if path == "/health" || path.starts_with("/api/") {
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+    } else {
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' ws: wss: http: https:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+    };
     headers.insert(
         HeaderName::from_static("content-security-policy"),
-        HeaderValue::from_static(
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
-        ),
+        HeaderValue::from_static(csp),
     );
     headers.insert(
         HeaderName::from_static("permissions-policy"),
@@ -224,6 +229,56 @@ pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
     }
 
     resp
+}
+
+fn is_allowed_cors_origin(origin: &str) -> bool {
+    origin == "https://bifolio.io"
+        || origin == "https://www.bifolio.io"
+        || origin.starts_with("http://localhost:")
+        || origin == "http://localhost"
+        || origin.starts_with("http://127.0.0.1:")
+        || origin == "http://127.0.0.1"
+        || origin.starts_with("http://[::1]:")
+}
+
+/// Axum middleware supporting safe cross-origin requests from `https://bifolio.io` or local
+/// loopback development origins when teams connect to a local `bifolio-server`.
+pub async fn cors_middleware(req: Request, next: Next) -> Response {
+    let origin = req
+        .headers()
+        .get(ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .filter(|o| is_allowed_cors_origin(o))
+        .map(ToString::to_string);
+
+    if req.method() == Method::OPTIONS
+        && let Some(ref allowed) = origin
+    {
+        let mut resp = StatusCode::NO_CONTENT.into_response();
+        apply_cors_headers(resp.headers_mut(), allowed);
+        return resp;
+    }
+
+    let mut resp = next.run(req).await;
+    if let Some(ref allowed) = origin {
+        apply_cors_headers(resp.headers_mut(), allowed);
+    }
+    resp
+}
+
+fn apply_cors_headers(headers: &mut axum::http::HeaderMap, origin: &str) {
+    if let Ok(val) = HeaderValue::from_str(origin) {
+        headers.insert(HeaderName::from_static("access-control-allow-origin"), val);
+    }
+    headers.insert(
+        HeaderName::from_static("access-control-allow-methods"),
+        HeaderValue::from_static("GET, POST, PATCH, DELETE, OPTIONS"),
+    );
+    headers.insert(
+        HeaderName::from_static("access-control-allow-headers"),
+        HeaderValue::from_static("Authorization, Content-Type"),
+    );
+    headers.insert(VARY, HeaderValue::from_static("Origin"));
 }
 
 #[cfg(test)]

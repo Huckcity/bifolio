@@ -17,6 +17,7 @@ pub mod db;
 pub mod error;
 pub mod rate_limit;
 pub mod routes;
+pub mod static_files;
 pub mod ws;
 
 use std::sync::Arc;
@@ -78,6 +79,7 @@ pub fn build_router(state: AppState) -> Router {
 /// Bind `config.bind_addr` and serve the multi-tenant TMS server until Ctrl-C shutdown.
 pub async fn serve(config: ServerConfig) -> ApiResult<()> {
     let bind_addr = config.bind_addr;
+    let state_static_dir_display = config.static_dir.clone();
     let state = AppState::from_config(config)?;
     let router = build_router(state);
 
@@ -87,7 +89,11 @@ pub async fn serve(config: ServerConfig) -> ApiResult<()> {
     let local_addr = listener
         .local_addr()
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    tracing::info!(addr = %local_addr, "bifolio-server listening");
+    tracing::info!(
+        addr = %local_addr,
+        static_dir = ?state_static_dir_display,
+        "bifolio-server listening"
+    );
 
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_signal())

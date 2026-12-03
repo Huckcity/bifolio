@@ -14,13 +14,22 @@ async fn main() -> ExitCode {
         )
         .init();
 
-    let config = match ServerConfig::from_env() {
+    let mut config = match ServerConfig::from_env() {
         Ok(cfg) => cfg,
         Err(err) => {
             eprintln!("bifolio-server configuration error: {err}");
             return ExitCode::from(1);
         }
     };
+
+    match config.apply_cli_args(std::env::args().skip(1)) {
+        Ok(true) => return ExitCode::SUCCESS,
+        Ok(false) => {}
+        Err(err) => {
+            eprintln!("bifolio-server CLI error: {err}");
+            return ExitCode::from(2);
+        }
+    }
 
     if let Err(err) = bifolio_server::serve(config).await {
         eprintln!("bifolio-server fatal error: {err}");

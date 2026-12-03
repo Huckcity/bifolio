@@ -77,6 +77,20 @@ const FAQ_BY_ROUTE = {
       a: "No. Every paid tier (Pro £290/yr, Team £990/yr per 5-seat pack up to 45 seats, Site 50 seats £3,900/yr) includes unlimited words, unlimited locales, an instant Stripe invoice, and a 14-day full refund.",
     },
   ],
+  "/tms": [
+    {
+      q: "How do teams run the Bifolio Team TMS server?",
+      a: "Launch the single bifolio-server binary on macOS, Linux, or Windows with a local SQLite WAL database file and the static web folder. Translators and reviewers open /tms directly in their browser.",
+    },
+    {
+      q: "Does the Team TMS sync edits in real time?",
+      a: "Yes. Connected collaborators in the same project receive segment updates, review approvals, and segment focus markers over authenticated tenant-scoped WebSockets.",
+    },
+    {
+      q: "Which localization formats and standards are supported?",
+      a: "Import and export lossless OASIS XLIFF 2.1, SDLXLIFF, MQXLIFF, Gettext PO, Mozilla Fluent, Android XML, Apple Strings, JSON, YAML, TMX 1.4b memories, and ISO 30042 TBX v3 glossaries.",
+    },
+  ],
   "/xliff-editor": [
     {
       q: "Are my XLIFF files uploaded to a server?",
