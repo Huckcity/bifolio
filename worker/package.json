@@ -1,0 +1,19 @@
+{
+  "name": "bifolio-billing-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker for Bifolio Stripe checkout, webhook fulfilment, Ed25519 offline licence minting, and lost-key resend.",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "dev:node": "node src/dev-server.ts",
+    "test": "node --test test/worker.test.ts",
+    "deploy": "wrangler deploy",
+    "prove:sandbox": "bash scripts/prove-sandbox.sh"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250408.0",
+    "typescript": "^5.8.2",
+    "wrangler": "^4.45.0"
+  }
+}

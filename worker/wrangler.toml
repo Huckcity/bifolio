@@ -1,0 +1,25 @@
+name = "bifolio-billing-worker"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+workers_dev = true
+
+[vars]
+STRIPE_API = "https://api.stripe.com"
+LICENCE_KEY_ID = "dev-1"
+PUBLIC_BASE_URL = "https://bifolio.io"
+BILLING_PORTAL_URL = "https://billing.stripe.com/p/login/3cI3cwcS0c3Lbc5ceh9fW00"
+ALLOW_LIVE_STRIPE = "0"
+
+# Bind KV namespace in Cloudflare before live deploy:
+# [[kv_namespaces]]
+# binding = "LICENCE_STORE"
+# id = "<kv-namespace-id>"
+#
+# Secrets configured via `wrangler secret put` (NEVER committed to git):
+# - STRIPE_KEY                 (sk_test_... in sandbox; live requires explicit ALLOW_LIVE_STRIPE=1)
+# - STRIPE_WEBHOOK_SECRET      (whsec_...)
+# - ED25519_PRIVATE_KEY_HEX    (64-char hex 32-byte Ed25519 seed)
+# - STRIPE_PRICE_PRO           (price_... GBP 29000/yr licensed)
+# - STRIPE_PRICE_TEAM          (price_... GBP 99000/yr licensed)
+# - STRIPE_PRICE_SITE          (price_... GBP 390000/yr licensed)
+# - RESEND_EMAIL_WEBHOOK       (optional transactional email bridge)
