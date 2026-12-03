@@ -1,0 +1,102 @@
+name: 'Bifolio LQA & TM Check'
+description: 'Run deterministic Localization QA (44 rules, MQM score, SARIF 2.1.0) and optional Translation Memory leverage analysis on pull requests.'
+author: 'ALGD LTD'
+
+branding:
+  icon: 'globe'
+  color: 'blue'
+
+inputs:
+  files:
+    description: 'Space- or newline-separated localization files or directories to inspect (e.g. locales/ or locales/de.xlf).'
+    required: true
+  format:
+    description: 'Explicit Bifolio format override or "auto" to infer per file.'
+    required: false
+    default: 'auto'
+  glossary:
+    description: 'Optional path to a TBX v3 glossary file for terminology enforcement.'
+    required: false
+    default: ''
+  tm-path:
+    description: 'Optional path to a SQLite TM (.db/.sqlite) or TMX 1.4b (.tmx) file for CAT leverage analysis.'
+    required: false
+    default: ''
+  min-tm-score:
+    description: 'Minimum fuzzy match score (0-100) for TM leverage analysis.'
+    required: false
+    default: '50'
+  sarif-file:
+    description: 'Output path for the generated OASIS SARIF 2.1.0 report.'
+    required: false
+    default: 'bifolio-lqa.sarif'
+  upload-sarif:
+    description: 'Upload the generated SARIF 2.1.0 report to GitHub Code Scanning (requires security-events: write).'
+    required: false
+    default: 'true'
+  fail-on-issues:
+    description: 'Fail the workflow step when Critical/Error LQA findings are detected.'
+    required: false
+    default: 'true'
+  bifolio-version:
+    description: 'Bifolio CLI release tag to download if bifolio is not already installed (e.g. v0.1.0 or latest).'
+    required: false
+    default: 'latest'
+  bifolio-bin:
+    description: 'Optional path to an already-built local bifolio binary (skips download).'
+    required: false
+    default: ''
+  licence-key:
+    description: 'Optional Bifolio Pro/Team/Site offline Ed25519 licence key (also read from BIFOLIO_LICENCE_KEY).'
+    required: false
+    default: ''
+
+outputs:
+  passed:
+    description: '"true" when all checked files passed LQA gates, otherwise "false".'
+    value: ${{ steps.run.outputs.passed }}
+  files-checked:
+    description: 'Number of localization files analyzed.'
+    value: ${{ steps.run.outputs.files_checked }}
+  total-issues:
+    description: 'Total LQA findings across all analyzed files.'
+    value: ${{ steps.run.outputs.total_issues }}
+  critical-or-error-issues:
+    description: 'Count of Critical and Error severity LQA findings.'
+    value: ${{ steps.run.outputs.critical_or_error_issues }}
+  min-mqm-score:
+    description: 'Lowest MQM quality score (0-100) observed across analyzed files.'
+    value: ${{ steps.run.outputs.min_mqm_score }}
+  sarif-file:
+    description: 'Path to the generated SARIF 2.1.0 report.'
+    value: ${{ steps.run.outputs.sarif_file }}
+  tm-savings-pct:
+    description: 'Average estimated TM leverage savings percentage (when tm-path is set).'
+    value: ${{ steps.run.outputs.tm_savings_pct }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run Bifolio LQA & TM Analysis
+      id: run
+      shell: bash
+      env:
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_GLOSSARY: ${{ inputs.glossary }}
+        INPUT_TM_PATH: ${{ inputs.tm-path }}
+        INPUT_MIN_TM_SCORE: ${{ inputs.min-tm-score }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_FAIL_ON_ISSUES: ${{ inputs.fail-on-issues }}
+        INPUT_BIFOLIO_VERSION: ${{ inputs.bifolio-version }}
+        INPUT_BIFOLIO_BIN: ${{ inputs.bifolio-bin }}
+        BIFOLIO_LICENCE_KEY: ${{ inputs.licence-key || env.BIFOLIO_LICENCE_KEY }}
+      run: |
+        bash "${{ github.action_path }}/scripts/run-action.sh"
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: always() && inputs.upload-sarif == 'true' && hashFiles(inputs.sarif-file) != ''
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: bifolio-lqa

@@ -1,0 +1,110 @@
+{
+  "name": "bifolio-vscode",
+  "displayName": "Bifolio — Localization, ICU/Fluent & Automated LQA",
+  "description": "Live inline Localization QA (44 rules, MQM), ICU MessageFormat 1 & 2 validation, and pseudo-localization preview for XLIFF, Gettext PO, Mozilla Fluent (.ftl), and Android strings.xml.",
+  "version": "0.1.0",
+  "publisher": "algd-ltd",
+  "license": "SEE LICENSE IN README.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Huckcity/bifolio"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "localization",
+    "i18n",
+    "l10n",
+    "xliff",
+    "gettext",
+    "fluent",
+    "icu",
+    "lqa",
+    "bifolio"
+  ],
+  "activationEvents": [
+    "onLanguage:xml",
+    "onLanguage:po",
+    "onLanguage:fluent",
+    "workspaceContains:**/*.xlf",
+    "workspaceContains:**/*.xliff",
+    "workspaceContains:**/*.po",
+    "workspaceContains:**/*.ftl",
+    "workspaceContains:**/strings.xml",
+    "onCommand:bifolio.runLqa",
+    "onCommand:bifolio.previewPseudoLocalization",
+    "onCommand:bifolio.checkLicenceStatus"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "bifolio.runLqa",
+        "title": "Bifolio: Run LQA Check"
+      },
+      {
+        "command": "bifolio.previewPseudoLocalization",
+        "title": "Bifolio: Preview Pseudo-Localization"
+      },
+      {
+        "command": "bifolio.checkLicenceStatus",
+        "title": "Bifolio: Check Licence Status"
+      }
+    ],
+    "configuration": {
+      "title": "Bifolio",
+      "properties": {
+        "bifolio.executablePath": {
+          "type": "string",
+          "default": "bifolio",
+          "description": "Path to the bifolio CLI executable."
+        },
+        "bifolio.glossaryPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to a TBX v3 glossary file used during live LQA checks."
+        },
+        "bifolio.licenceKey": {
+          "type": "string",
+          "default": "",
+          "description": "Optional Bifolio offline Ed25519 licence key (BFL1.*)."
+        },
+        "bifolio.enableLiveDiagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically run Bifolio LQA and ICU syntax diagnostics on open and save."
+        },
+        "bifolio.debounceMs": {
+          "type": "number",
+          "default": 500,
+          "minimum": 100,
+          "maximum": 5000,
+          "description": "Debounce interval (in milliseconds) for live diagnostics on document edits."
+        },
+        "bifolio.pseudoExpansionRatio": {
+          "type": "number",
+          "default": 1.35,
+          "minimum": 1.0,
+          "maximum": 2.5,
+          "description": "Target length expansion ratio used by Preview Pseudo-Localization."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "typecheck": "tsc --noEmit -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.6.3"
+  }
+}
