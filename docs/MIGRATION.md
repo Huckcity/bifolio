@@ -2,7 +2,7 @@
 
 This guide documents step-by-step migration from RWS Trados Studio, memoQ, Phrase TMS, Lokalise, and Crowdin into Bifolio. Each section specifies exact CLI commands or `bifolio-sync` API entry points, what metadata is preserved, and known caveats.
 
-> **CLI vs. Library Note:** `.sdlxliff`, `.mqxliff`, XLIFF 1.2/2.0/2.1, TMX 1.4b, TBX v3, PO, Fluent, Android XML, Apple `.strings`/`.xcstrings`, JSON/i18next/ARB, YAML, and `.properties` files are handled directly by the `bifolio` CLI today (`inspect`, `extract`, `reconstruct`, `roundtrip`, `tm-import`, `lqa`, `pipeline`). Multi-file project bundle importers (`import_lokalise_json`, `import_crowdin_bundle`, `parse_crowdin_yml`) and rich SDL/memoQ metadata round-trip emitters (`parse_sdlxliff`/`emit_sdlxliff`, `parse_mqxliff`/`emit_mqxliff`) are implemented and verified in `crates/bifolio-sync` (38/38 tests passing) and are scheduled to be exposed as a dedicated `bifolio migrate` CLI subcommand.
+> **CLI & Library Coverage:** `.sdlxliff`, `.mqxliff`, XLIFF 1.2/2.0/2.1, TMX 1.4b, TBX v3, PO, Fluent, Android XML, Apple `.strings`/`.xcstrings`, JSON/i18next/ARB, YAML, and `.properties` files are handled directly by the `bifolio` CLI (`inspect`, `extract`, `reconstruct`, `roundtrip`, `tm-import`, `lqa`, `pipeline`). Dedicated incumbent migration (`bifolio migrate <in> --from sdlxliff|mqxliff|lokalise|crowdin -o <out>`) as well as `bifolio diff`, `bifolio align`, `bifolio review-pack`, and `bifolio sync-plan` are live in the CLI and backed by `crates/bifolio-sync` (38/38 tests passing).
 
 ---
 

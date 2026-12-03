@@ -351,15 +351,15 @@ bifolio licence status [--key <key>] [--json]
 
 ## 3. Sync Engine Operations (`bifolio-sync`: Diff, Align, Migrate, Review Packs, Sync Plan)
 
-The `crates/bifolio-sync` crate implements five workflow modules (38/38 unit and edge-case tests passing on `41e7db2`). Standalone `bifolio` CLI subcommand wrappers (`diff`, `align`, `migrate`, `review-pack`, `sync-plan`) are scheduled to be wired into `crates/bifolio-cli`; until then, invoke them directly through the `bifolio-sync` Rust library API (while `.sdlxliff` and `.mqxliff` inspection, extraction, LQA, and round-trip are already available in the CLI):
+The `crates/bifolio-sync` crate implements five workflow modules (38/38 unit and edge-case tests passing), all exposed both as live `bifolio` CLI subcommands (`diff`, `align`, `migrate`, `review-pack`, `sync-plan`) and as the `bifolio-sync` Rust library API:
 
-| Operation | `bifolio-sync` Module & Public Entry Points | Capabilities |
+| CLI Subcommand | `bifolio-sync` Module & Public Entry Points | Capabilities |
 |---|---|---|
-| **Bilingual Semantic Diff & 3-Way Merge** (`diff`) | `bifolio_sync::diff::{semantic_diff, merge_three_way, diff_words, diff_inline_tags, diff_notes}` | Structural unit/segment diff by key/ID, word-level Myers spans, inline tag and note deltas, and 3-way merge with conflict markers (`MergeStrategy`) |
-| **Statistical Corpus Alignment** (`align`) | `bifolio_sync::align::{align_parallel_texts, align_sentences, gale_church_distance}` | Gale-Church dynamic programming alignment (`1:1`, `1:0`, `0:1`, `2:1`, `1:2`, `2:2` beads) with numeric/cognate anchor scoring outputting `Vec<TmUnit>` |
-| **Incumbent Migration** (`migrate`) | `bifolio_sync::migrate::{parse_sdlxliff, emit_sdlxliff, parse_mqxliff, emit_mqxliff, import_lokalise_json, parse_crowdin_yml, import_crowdin_bundle}` | Preserves SDL/memoQ confirmation states, locks, percentages, comments, Lokalise plurals/char limits, and Crowdin `crowdin.yml` patterns into `MigrationBundle` |
-| **Bilingual Review Packs** (`review-pack`) | `bifolio_sync::review_pack::{export_html_review_pack, export_tsv, export_csv, reimport_tsv, reimport_csv}` | Printable diff-highlighted HTML review sheets and lossless TSV/CSV round-trip with inline tag encoding (`encode_richtext_inline` / `decode_richtext_inline`) |
-| **Multi-Locale Sync Planner** (`sync-plan`) | `bifolio_sync::project::{parse_bifolio_toml, emit_bifolio_toml, validate_manifest_strict, plan_sync}` | Evaluates `bifolio.toml` file globs, coverage percentages, stale targets, missing plurals, LQA thresholds, and merge conflict blocks into a `SyncPlan` |
+| `bifolio diff <base> <head> [--format auto] [--markdown\|--json]` | `bifolio_sync::diff::{semantic_diff, merge_three_way, diff_words, diff_inline_tags, diff_notes}` | Structural unit/segment diff by key/ID, word-level Myers spans, inline tag and note deltas, PR Markdown tables, and 3-way merge with conflict markers (`MergeStrategy`) |
+| `bifolio align <src> <trg> --source <lang> --target <lang> [-o out.tmx] [--json]` | `bifolio_sync::align::{align_parallel_texts, align_sentences, gale_church_distance}` | Gale-Church dynamic programming alignment (`1:1`, `1:0`, `0:1`, `2:1`, `1:2`, `2:2` beads) with numeric/cognate anchor scoring outputting DTD-valid TMX 1.4b (`Vec<TmUnit>`) |
+| `bifolio migrate <in> --from sdlxliff\|mqxliff\|lokalise\|crowdin -o <out> [--source <lang>] [--json]` | `bifolio_sync::migrate::{parse_sdlxliff, emit_sdlxliff, parse_mqxliff, emit_mqxliff, import_lokalise_json, parse_crowdin_yml, import_crowdin_bundle}` | Preserves SDL/memoQ confirmation states, locks, percentages, comments, Lokalise plurals/char limits, and Crowdin `crowdin.yml` patterns into OASIS XLIFF 2.1 + `bifolio.toml` |
+| `bifolio review-pack <file> -o <out> [--kind html\|tsv\|csv] [--base <base>] [--reimport <sheet>] [--json]` | `bifolio_sync::review_pack::{export_html_review_pack, export_tsv, export_csv, reimport_tsv, reimport_csv}` | Printable diff-highlighted HTML review sheets and lossless TSV/CSV export + re-import with inline tag encoding (`encode_richtext_inline` / `decode_richtext_inline`) |
+| `bifolio sync-plan <bifolio.toml> [--root <dir>] [--markdown\|--json]` | `bifolio_sync::project::{parse_bifolio_toml, emit_bifolio_toml, validate_manifest_strict, plan_sync}` | Evaluates `bifolio.toml` file globs, coverage percentages, stale targets, missing plurals, LQA thresholds, and CI gate policy verdicts into a `SyncPlan` |
 
 ---
 
