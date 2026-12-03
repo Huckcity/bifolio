@@ -38,7 +38,7 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
               <tbody>
                 <tr className="highlight-row">
                   <td>Published Annual Cost</td>
-                  <td>£290/yr Pro · £990/yr Team (5 seats) · £3,900/yr Site (50 seats)</td>
+                  <td>£290/yr Pro · £990/yr Team (5-seat packs, up to 45 seats) · £3,900/yr Site (50 seats)</td>
                   <td>~$408/yr Freelance · ~$3,435+ Pro</td>
                   <td>€396 / $436/yr translator pro · Server quote</td>
                   <td>$1,245/mo Team (~$14,940/yr)</td>

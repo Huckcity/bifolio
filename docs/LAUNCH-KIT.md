@@ -1,6 +1,6 @@
 # Bifolio — Launch & Distribution Kit
 
-Ready-to-post drafts and distribution checklist for Adam to review and publish manually. Every metric below comes directly from `docs/SCOREBOARD.md` (revision `a4840a0`, release `0.1.1`) and every incumbent price comes from `docs/PICK.md`. Live site: `https://bifolio.io` · Browser Studio: `https://bifolio.io/studio` · Releases: `https://github.com/Huckcity/bifolio/releases/latest`.
+Ready-to-post drafts and distribution checklist for Adam to review and publish manually. Every metric below comes directly from `docs/SCOREBOARD.md` (revision `a4840a0`, release `0.2.0`) and every incumbent price comes from `docs/PICK.md`. Live site: `https://bifolio.io` · Browser Studio: `https://bifolio.io/studio` · Releases: `https://github.com/Huckcity/bifolio/releases/latest`.
 
 ---
 
@@ -32,8 +32,8 @@ Every engine is checked headlessly by 7 independent external judges against publ
 
 Licensing and downloads:
 
-- Signed macOS (Apple Developer ID + notarised), Windows (Azure Trusted Signing), and static Linux musl binaries are live on release `0.1.1`: https://github.com/Huckcity/bifolio/releases/latest
-- Core engines, CLI, WASM studio, and single-binary Axum + SQLite TMS server are BSL 1.1 (free for open-source projects, non-commercial use, evaluation, single-file CLI checks, and browser studio up to 500 segments/file; converts to Apache 2.0 on 2030-12-03). Commercial tiers are Pro £290/yr (1 seat), Team £990/yr (5 seats), and Site £3,900/yr (50 seats) with unlimited words and locales. GitHub Action and VS Code extension are MIT.
+- Signed macOS (Apple Developer ID + notarised), Windows (Azure Trusted Signing), and static Linux musl binaries are live on release `0.2.0`: https://github.com/Huckcity/bifolio/releases/latest
+- Core engines, CLI, WASM studio, and single-binary Axum + SQLite TMS server are BSL 1.1 (free for open-source projects, non-commercial use, evaluation, single-file CLI checks, and browser studio up to 500 segments/file; converts to Apache 2.0 on 2030-12-03). Commercial tiers are Pro £290/yr (1 seat), Team £990/yr (5-seat packs, scaling up to 45 seats at checkout), and Site £3,900/yr (50 seats) with unlimited words and locales. GitHub Action and VS Code extension are MIT.
 - Honest current status: a packaged Tauri desktop shell is queued for M3, continuous 1-hour fuzz runs per parser are scheduled before GA, and VS Code / GitHub Marketplace store listings are pending publisher verification (the `.vsix` ships directly on GitHub Releases today).
 
 Browser Studio: https://bifolio.io/studio
@@ -54,7 +54,7 @@ Sharing **Bifolio**, a cross-platform localization engineering, Translation Memo
 
 Two recurring headaches pushed me to build it: spinning up a Windows VM on a Mac just to inspect, segment, or QA `.sdlxliff` and `.mqxliff` files, and paying cloud per-word tiers every time a software product adds more target locales.
 
-What works today on release `0.1.1`:
+What works today on release `0.2.0`:
 
 - **Native Trados & memoQ package handling:** Opens and round-trips `.sdlxliff` (preserving `<sdl:seg-defs>` confirmation states, match percentages, locks, and `<sdl:cmt-defs>` comments) and `.mqxliff` (preserving `mq:status`, `mq:percent`, `mq:locked`, `mq:maxlengthchars`, and `<mq:comments>`), plus XLIFF 2.1/2.0/1.2, Gettext `.po`/`.pot`, Mozilla Fluent `.ftl`, Android `strings.xml`, Apple `.strings`/`.xcstrings`, JSON/i18next/ARB/YAML, `.properties`, TMX 1.4b, and TBX v3.
 - **Zero-upload browser workbench:** You can test a seeded Trados `.sdlxliff` file or drop your own file into https://bifolio.io/studio — WebAssembly runs locally in your tab so NDA files stay on your machine.
@@ -66,11 +66,11 @@ What works today on release `0.1.1`:
 Pricing and caveats:
 
 - **Free (£0):** Browser studio up to 500 segments/file, single-file CLI inspect/extract/check, plus free open-source and non-commercial use under BSL 1.1 (converts to Apache 2.0 on 2030-12-03).
-- **Commercial:** Flat annual seat pricing with offline Ed25519 keys and unlimited words/locales — Pro £290/yr (1 seat), Team £990/yr (5 seats, includes single-binary Web CAT server), Site £3,900/yr (50 seats).
+- **Commercial:** Flat annual seat pricing with offline Ed25519 keys and unlimited words/locales — Pro £290/yr (1 seat), Team £990/yr (5-seat packs, scaling up to 45 seats at checkout, includes single-binary Web CAT server), Site £3,900/yr (50 seats).
 - **Honest limitations:** Binary `.sdltm`/`.sdltb` databases need to be exported from Trados to TMX/TBX before import, and a packaged Tauri desktop shell is queued for M3 (signed macOS notarised, Windows Azure Trusted Signing, and static Linux CLI binaries + Browser Studio are live today).
 
 Try the browser studio (with a seeded `.sdlxliff` sample): https://bifolio.io/studio
-Signed `0.1.1` binaries: https://github.com/Huckcity/bifolio/releases/latest
+Signed `0.2.0` binaries: https://github.com/Huckcity/bifolio/releases/latest
 Trados comparison & migration guide: https://bifolio.io/vs-trados
 
 Would appreciate feedback from anyone working with complex `.sdlxliff` or `.mqxliff` packages on macOS or Linux.
@@ -97,7 +97,7 @@ Free for open-source projects, evaluation, single-file CLI checks, and browser u
 
 Browser Studio: https://bifolio.io/studio
 ICU Plural Checker overview: https://bifolio.io/icu-plural-checker
-Signed `0.1.1` binaries & GitHub Action: https://github.com/Huckcity/bifolio
+Signed `0.2.0` binaries & GitHub Action: https://github.com/Huckcity/bifolio
 
 ---
 
@@ -107,7 +107,7 @@ Signed `0.1.1` binaries & GitHub Action: https://github.com/Huckcity/bifolio
 
 **Body:**
 
-Sharing **Bifolio** (release `0.1.1`), an 11-crate Rust 2024 workspace (`unsafe_code = "forbid"`, zero clippy warnings, `139/139` workspace tests passing) that implements a complete local-first localization stack: 19 lossless format codecs, LISA SRX 2.0 segmentation, ICU MessageFormat 1 & 2 + Unicode CLDR 49 plural evaluation, a fuzzy Translation Memory engine, a 44-rule LQA analyzer emitting SARIF 2.1.0, offline Ed25519 licensing, a `wasm-bindgen` browser studio, and a multi-tenant Axum + SQLite TMS server.
+Sharing **Bifolio** (release `0.2.0`), an 11-crate Rust 2024 workspace (`unsafe_code = "forbid"`, zero clippy warnings, `139/139` workspace tests passing) that implements a complete local-first localization stack: 19 lossless format codecs, LISA SRX 2.0 segmentation, ICU MessageFormat 1 & 2 + Unicode CLDR 49 plural evaluation, a fuzzy Translation Memory engine, a 44-rule LQA analyzer emitting SARIF 2.1.0, offline Ed25519 licensing, a `wasm-bindgen` browser studio, and a multi-tenant Axum + SQLite TMS server.
 
 A few Rust architecture choices that paid off:
 
@@ -128,7 +128,7 @@ A few Rust architecture choices that paid off:
 Core crates are BSL 1.1 (free for OSS, non-commercial, evaluation, and Free-tier use; Apache 2.0 on 2030-12-03); GitHub Action, VS Code plugin, and benchmark generators are MIT.
 
 Live WASM Studio: https://bifolio.io/studio
-Source & Release `0.1.1`: https://github.com/Huckcity/bifolio
+Source & Release `0.2.0`: https://github.com/Huckcity/bifolio
 
 ---
 

@@ -241,7 +241,7 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
               <tbody>
                 <tr className="highlight-row">
                   <td>Bifolio</td>
-                  <td>£290/yr Pro · £990/yr Team (5 seats) · £3,900/yr Site (50 seats)</td>
+                  <td>£290/yr Pro · £990/yr Team (5-seat packs, up to 45 seats) · £3,900/yr Site (50 seats)</td>
                   <td>Native CLI + local Web CAT server + Browser WASM (macOS, Linux, Windows)</td>
                   <td>Flat annual seat licence, unlimited words and locales</td>
                 </tr>

@@ -61,15 +61,15 @@ export function DocsPage({ onNavigate }: DocsPageProps) {
           <div className="prose-article">
             <h2>Quick install on macOS, Linux, or Windows</h2>
             <pre className="code-block">{`# macOS (Apple Silicon)
-curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-aarch64-apple-darwin.tar.gz | tar -xz
+curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-aarch64-apple-darwin.tar.gz | tar -xz
 sudo mv bifolio /usr/local/bin/ && bifolio --version
 
 # Linux (x64 static musl binary)
-curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-unknown-linux-musl.tar.gz | tar -xz
+curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-x86_64-unknown-linux-musl.tar.gz | tar -xz
 sudo mv bifolio /usr/local/bin/ && bifolio --version
 
 # Windows (PowerShell)
-Invoke-WebRequest -Uri https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-pc-windows-msvc.zip -OutFile bifolio.zip
+Invoke-WebRequest -Uri https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-x86_64-pc-windows-msvc.zip -OutFile bifolio.zip
 Expand-Archive bifolio.zip -DestinationPath .\\bifolio-bin
 .\\bifolio-bin\\bifolio.exe --version`}</pre>
 
@@ -191,7 +191,7 @@ bifolio licence verify "$BIFOLIO_LICENCE_KEY" --json`}</pre>
           </div>
 
           <div className="prose-article">
-            <pre className="code-block">{`# 1. Build from source (or use the signed 0.1.1 binary above)
+            <pre className="code-block">{`# 1. Build from source (or use the signed 0.2.0 binary above)
 cargo build --release --bin bifolio
 
 # 2. Download public corpora and external validators (Mozilla FTL, GNOME PO, Android XML, OPUS TMX, Okapi)

@@ -246,7 +246,7 @@ export function VsTradosPage({ onNavigate }: SeoPageProps) {
               <tbody>
                 <tr className="highlight-row">
                   <td>Annual Seat Price</td>
-                  <td>£290/yr Pro · £990/yr Team (5 seats) · £3,900/yr Site (50 seats)</td>
+                  <td>£290/yr Pro · £990/yr Team (5-seat packs, up to 45 seats) · £3,900/yr Site (50 seats)</td>
                   <td>~$408/yr Freelance · ~$3,435+ Professional (trados.com)</td>
                 </tr>
                 <tr>
@@ -415,7 +415,7 @@ export function VsLokaliseCrowdinPage({ onNavigate }: SeoPageProps) {
               <tbody>
                 <tr className="highlight-row">
                   <td>Bifolio</td>
-                  <td>£290/yr Pro · £990/yr Team (5 seats) · £3,900/yr Site (50 seats)</td>
+                  <td>£290/yr Pro · £990/yr Team (5-seat packs, up to 45 seats) · £3,900/yr Site (50 seats)</td>
                   <td>Unlimited words, unlimited keys, unlimited locales</td>
                   <td>Your disk, your git tree, or your own server</td>
                 </tr>
@@ -456,9 +456,10 @@ export function VsLokaliseCrowdinPage({ onNavigate }: SeoPageProps) {
             <article className="faq-card">
               <h3>How do teams collaborate without a vendor cloud?</h3>
               <p>
-                Team (£990/yr for 5 seats) and Site (£3,900/yr for 50 seats) include a single-binary
-                Web CAT and TMS server with shared SQLite WAL translation memory, TBX glossaries,
-                and HTML/TSV bilingual review packs for external linguists.
+                Team (£990/yr per 5-seat pack, scaling up to 45 seats at checkout) and Site
+                (£3,900/yr for 50 seats) include a single-binary Web CAT and TMS server with shared
+                SQLite WAL translation memory, TBX glossaries, and HTML/TSV bilingual review packs
+                for external linguists.
               </p>
             </article>
             <article className="faq-card">

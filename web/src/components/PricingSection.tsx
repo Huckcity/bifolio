@@ -101,13 +101,14 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
           </article>
 
           <article className="price-card">
-            <div className="price-tier">Team · 5 Seats</div>
+            <div className="price-tier">Team · 5-Seat Packs</div>
             <div className="price-amount">
               £990 <span className="price-cadence">/ year</span>
             </div>
-            <div className="price-per-seat">5 named seats · £198/seat/yr</div>
+            <div className="price-per-seat">5-seat packs · £198/seat/yr · scale up to 45 seats at checkout</div>
             <p className="price-summary">
-              Five seats with a single-binary local Web CAT server, shared TM, and GitHub checks.
+              Scale from 5 to 45 seats at checkout with a single-binary local Web CAT server,
+              shared TM, and GitHub checks.
             </p>
             <ul className="price-features">
               <li>Single-binary local Web CAT &amp; TMS server on your own machine or cloud</li>

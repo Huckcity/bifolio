@@ -10,6 +10,7 @@
 
 pub mod features;
 pub mod keyring;
+pub mod loader;
 pub mod revocation;
 
 use base64::Engine;
@@ -28,6 +29,10 @@ pub use keyring::{
     DEV_KEY_ID, DEV_PUBLIC_KEY_BYTES, DEV_PUBLIC_KEY_HEX, KeyRing, PROD_KEY_ID,
     PROD_PUBLIC_KEY_BYTES, PROD_PUBLIC_KEY_HEX, decode_hex_32, encode_hex_32,
     parse_signing_key_hex, parse_verifying_key_hex,
+};
+pub use loader::{
+    DEFAULT_LICENCE_DISPLAY_PATH, ENV_LICENCE_KEY, LicenceSource, LoadedLicence,
+    default_licence_file_path, load_licence_key, load_licence_key_from, resolve_key_or_file,
 };
 pub use revocation::{RevocationEntry, RevocationHook, RevocationList};
 

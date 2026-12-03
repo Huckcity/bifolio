@@ -24,7 +24,7 @@ const SOFTWARE_APP_LD = {
   name: "Bifolio",
   applicationCategory: "DeveloperApplication",
   operatingSystem: "macOS, Linux, Windows, WebAssembly",
-  softwareVersion: "0.1.1",
+  softwareVersion: "0.2.0",
   url: "https://bifolio.io/",
   downloadUrl: "https://github.com/Huckcity/bifolio/releases/latest",
   image: "https://bifolio.io/og-image.png",
@@ -47,7 +47,7 @@ const SOFTWARE_APP_LD = {
     },
     {
       "@type": "Offer",
-      name: "Team (5 Seats)",
+      name: "Team (5-Seat Packs)",
       price: "990",
       priceCurrency: "GBP",
       url: "https://bifolio.io/#pricing",
@@ -70,11 +70,11 @@ const FAQ_BY_ROUTE = {
     },
     {
       q: "Which operating systems does Bifolio support?",
-      a: "Bifolio ships signed native 0.1.1 binaries for macOS (Apple Silicon and Intel), Linux (x64 and arm64 musl), and Windows (x64), plus Browser WebAssembly Studio.",
+      a: "Bifolio ships signed native 0.2.0 binaries for macOS (Apple Silicon and Intel), Linux (x64 and arm64 musl), and Windows (x64), plus Browser WebAssembly Studio.",
     },
     {
       q: "Are there any per-word or target locale fees?",
-      a: "No. Every paid tier (Pro £290/yr, Team 5 seats £990/yr, Site 50 seats £3,900/yr) includes unlimited words, unlimited locales, an instant Stripe invoice, and a 14-day full refund.",
+      a: "No. Every paid tier (Pro £290/yr, Team £990/yr per 5-seat pack up to 45 seats, Site 50 seats £3,900/yr) includes unlimited words, unlimited locales, an instant Stripe invoice, and a 14-day full refund.",
     },
   ],
   "/xliff-editor": [
@@ -116,7 +116,7 @@ const FAQ_BY_ROUTE = {
   "/vs-lokalise-crowdin": [
     {
       q: "How do teams collaborate without a vendor cloud?",
-      a: "Team (£990/yr for 5 seats) and Site (£3,900/yr for 50 seats) include a single-binary Web CAT server with shared SQLite WAL translation memory and HTML/TSV review packs.",
+      a: "Team (£990/yr per 5-seat pack, scaling up to 45 seats at checkout) and Site (£3,900/yr for 50 seats) include a single-binary Web CAT server with shared SQLite WAL translation memory and HTML/TSV review packs.",
     },
     {
       q: "Can we import Lokalise JSON and Crowdin bundles?",

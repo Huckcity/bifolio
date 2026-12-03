@@ -5,7 +5,7 @@
 Edit XLIFF 2.1, Trados `.sdlxliff`, memoQ `.mqxliff`, Gettext `.po`, Mozilla Fluent `.ftl`, and Android `strings.xml` locally, catch broken Unicode CLDR 49 plurals and tags with 44 deterministic LQA checks, and pay £290/yr per seat for unlimited words.
 
 - **Try Free in Your Browser (zero install, files stay on your device):** [https://bifolio.io/studio](https://bifolio.io/studio)
-- **Download Signed Release `0.1.1` Binaries (macOS notarised · Windows signed · Linux musl · VS Code `.vsix`):** [https://github.com/Huckcity/bifolio/releases/latest](https://github.com/Huckcity/bifolio/releases/latest)
+- **Download Signed Release `0.2.0` Binaries (macOS notarised · Windows signed · Linux musl · VS Code `.vsix`):** [https://github.com/Huckcity/bifolio/releases/latest](https://github.com/Huckcity/bifolio/releases/latest)
 - **Pricing & Licensing (14-day full refund, offline Ed25519 keys):** [https://bifolio.io/#pricing](https://bifolio.io/#pricing)
 - **Incumbent Comparison:** [https://bifolio.io/compare](https://bifolio.io/compare) · [Trados Alternative](https://bifolio.io/vs-trados) · [Lokalise & Crowdin Alternative](https://bifolio.io/vs-lokalise-crowdin)
 
@@ -13,9 +13,9 @@ Bifolio compiles the same Rust engines (`unsafe_code = "forbid"`, 11 crates) int
 
 ---
 
-## Verified Full-Corpus Scoreboard (`a4840a0` / Release `0.1.1`)
+## Verified Full-Corpus Scoreboard (`a4840a0` / Release `0.2.0`)
 
-Measured on revision `a4840a0` (`2026-12-03T13:44:08Z`, `--full` mode, total runtime `202.77s`, **7/7 PASS**). Workspace gates on the same snapshot: `cargo fmt --all -- --check` PASS, `cargo clippy --workspace --all-targets -- -D warnings` PASS (0 warnings), `cargo test --workspace` **139/139 PASS**, `node --test worker/test/worker.test.ts` **5/5 PASS**, rebuilt `bifolio-wasm` + `web` TypeScript/Vite build PASS.
+Measured on revision `a4840a0` (`2026-12-03T13:44:08Z`, `--full` mode, total runtime `202.77s`, **7/7 PASS**). Workspace gates on the same snapshot: `cargo fmt --all -- --check` PASS, `cargo clippy --workspace --all-targets -- -D warnings` PASS (0 warnings), `cargo test --workspace` **139/139 PASS**, `node --test worker/test/worker.test.ts` **8/8 PASS**, rebuilt `bifolio-wasm` + `web` TypeScript/Vite build PASS.
 
 | Component | Independent Judge | Charter Target | Verified `--full` Score (`a4840a0`) | Elapsed | Status |
 |---|---|---|---|---:|---|
@@ -39,7 +39,7 @@ Incumbent prices and URLs come directly from [docs/PICK.md](./docs/PICK.md) (rec
 
 | Platform | Official URL | Published Pricing | Pricing Metric | Native OS / Runtime | Git & Automated LQA (SARIF) |
 |---|---|---|---|---|---|
-| **Bifolio** | https://bifolio.io | Free £0; Pro **£290/yr**; Team **£990/yr** (5 seats, £198/seat); Site **£3,900/yr** (50 seats, £78/seat) | Flat annual seat tier; unlimited words and locales; offline Ed25519 keys | Signed macOS (notarised), Windows (Azure Trusted Signing), Linux musl CLI + local Browser WASM + single-binary Axum/SQLite Web CAT server | Built-in CLI (`bifolio lqa --sarif`) + MIT GitHub Action + VS Code extension (`.vsix`) |
+| **Bifolio** | https://bifolio.io | Free £0; Pro **£290/yr**; Team **£990/yr** (5-seat packs, £198/seat, scale up to 45 seats at checkout); Site **£3,900/yr** (50 seats, £78/seat) | Flat annual seat tier; unlimited words and locales; offline Ed25519 keys | Signed macOS (notarised), Windows (Azure Trusted Signing), Linux musl CLI + local Browser WASM + single-binary Axum/SQLite Web CAT server | Built-in CLI (`bifolio lqa --sarif`) + MIT GitHub Action + VS Code extension (`.vsix`) |
 | **RWS Trados Studio** | https://www.trados.com | Freelance **~$408/yr** (£34–£38/mo annual); Professional **~$3,435+** commercial; Team/Enterprise: contact sales | Per-seat desktop/cloud subscription + major upgrade fees | Windows desktop (VM required on macOS/Linux) | Requires external scripts or paid add-ons |
 | **memoQ** | https://www.memoq.com | translator pro **€396 / $436/yr**; memoQ TMS/Server: contact sales | Per-seat annual subscription; server/team quote | Windows desktop (VM required on macOS/Linux) | Server HTTP interface / custom scripts |
 | **Phrase TMS** | https://phrase.com/pricing | Freelancer ~$27/mo; **Team $1,245/mo** (annual, ~2.5M processed words/yr); Business/Enterprise: contact sales | Processed words + Strings seats + tier gates | Cloud web SaaS | HTTP / CLI sync |
@@ -86,7 +86,7 @@ flowchart TB
 
 ## Quickstart
 
-### 1. Install Signed Release `0.1.1` Binaries (Fastest)
+### 1. Install Signed Release `0.2.0` Binaries (Fastest)
 
 Download the signed archive for your OS (macOS Apple Silicon/Intel Developer ID signed & notarised, Windows x64 Azure Trusted Signing, static Linux x64/arm64 musl, and `SHA256SUMS.txt`) from [GitHub Releases](https://github.com/Huckcity/bifolio/releases/latest), unpack `bifolio` onto your `PATH`, and verify:
 
@@ -173,7 +173,7 @@ Bifolio uses flat annual seat tiers with offline Ed25519 licence verification (`
 |---|---:|---|---|
 | **Free** | **£0** | No account required | Browser WASM studio up to 500 segments/file (files stay local), single-file CLI inspect/extract/check, open-source and non-commercial use |
 | **Pro Seat** | **£290/yr** | 1 seat; offline Ed25519 key ([Buy Pro](https://buy.stripe.com/bJedR96kA12ccYmcxI3Ru05)) | Unlimited segments across 19 formats, local SQLite TMX/TBX fuzzy memory and leverage engine, SDLXLIFF/MQXLIFF migration, batch LQA gate with MQM and SARIF 2.1.0 |
-| **Team** | **£990/yr** | 5 seats (£198/seat/yr); unlimited words & locales ([Buy Team](https://buy.stripe.com/aFa3cv7oE7qA2jI0P03Ru06)) | Single-binary Web CAT & TMS server (`bifolio-server`) on your own server or cloud, shared TM and TBX termbases, bilingual review packs, GitHub Action PR checks |
+| **Team** | **£990/yr** | 5-seat packs · £198/seat/yr · scale up to 45 seats at checkout; unlimited words & locales ([Buy Team](https://buy.stripe.com/aFa3cv7oE7qA2jI0P03Ru06)) | Single-binary Web CAT & TMS server (`bifolio-server`) on your own server or cloud, shared TM and TBX termbases, bilingual review packs, GitHub Action PR checks |
 | **Site** | **£3,900/yr** | 50 seats (£78/seat/yr); unlimited words & locales ([Buy Site](https://buy.stripe.com/cNi5kDaAQeT25vU1T43Ru07)) | Multi-tenant RBAC and immutable SQLite audit logs, 50 seats with shared TM/TBX on your own infrastructure, direct Rust and WebAssembly engine embedding licence |
 
 Manage existing subscriptions and PDF invoices via the [Stripe Customer Portal](https://billing.stripe.com/p/login/5kQdR9eR6fX66zY2X83Ru00). Live Web Studio and licence retrieval run at [https://bifolio.io](https://bifolio.io) and `https://licence.bifolio.io`.

@@ -12,6 +12,11 @@ rust-version.workspace = true
 name = "bifolio"
 path = "src/main.rs"
 
+[features]
+default = []
+# Forward opt-in benchmark dev-1 trust key to bifolio-licence (NEVER used in release builds).
+bench-key = ["bifolio-licence/bench-key"]
+
 [dependencies]
 bifolio-core = { workspace = true }
 bifolio-format = { workspace = true }

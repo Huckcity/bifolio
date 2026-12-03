@@ -19,7 +19,7 @@
   },
   "/docs": {
     "title": "Bifolio Documentation — Downloads, CLI Guide & Benchmarks",
-    "description": "Download signed 0.1.1 binaries for macOS, Linux, and Windows. Run extract, reconstruct, SQLite TM, LQA SARIF checks, and local benchmark verification.",
+    "description": "Download signed 0.2.0 binaries for macOS, Linux, and Windows. Run extract, reconstruct, SQLite TM, LQA SARIF checks, and local benchmark verification.",
     "ogTitle": "Bifolio Downloads, Quickstart & Local Benchmarks",
     "ogDescription": "Install signed macOS, Linux, and Windows binaries, activate offline Ed25519 licences, and reproduce all published accuracy and speed scores locally."
   },
@@ -48,7 +48,7 @@
     "ogDescription": "100.0% verified against 12,280 Unicode CLDR 49 tests, 545 FormatJS cases, and 98 Mozilla Fluent fixtures. Run checks locally in your browser."
   },
   "/success": {
-    "title": "Your Bifolio Licence Key & 0.1.1 Downloads",
+    "title": "Your Bifolio Licence Key & 0.2.0 Downloads",
     "description": "Retrieve your offline Ed25519 Bifolio licence key and download signed macOS, Linux, and Windows binaries.",
     "ogTitle": "Bifolio Licence Issued & Signed Binary Downloads",
     "ogDescription": "Activate your offline Ed25519 Bifolio licence on macOS, Linux, or Windows."

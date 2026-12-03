@@ -8,6 +8,12 @@ repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 
+[features]
+default = []
+# Opt-in feature for local/CI headless benchmarks against a release binary.
+# NEVER enabled in production release builds.
+bench-key = []
+
 [dependencies]
 base64 = { workspace = true }
 bifolio-core = { workspace = true }

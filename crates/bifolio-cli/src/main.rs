@@ -8,14 +8,17 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use bifolio_core::{
-    BifolioError, Document, FileUnit, FormatCodec, Glossary, IcuEngine, LicenceStatus,
+    BifolioError, Document, FileUnit, FormatCodec, Glossary, IcuEngine, LicenceStatus, LicenceTier,
     LicenceVerifier, LocaleId, LqaChecker, LqaConfig, LqaSeverity, MatchOrigin, Placeholder,
     Result, RichText, Segment, SegmentState, Segmenter, SourceFormat, TmQuery, TmStore,
     TranslationUnit,
 };
 use bifolio_format::{MultiFormatCodec, emit_tmx_units, parse_tbx_glossary, parse_tmx_units};
 use bifolio_icu::{DefaultIcuEngine, parse_ftl_summary};
-use bifolio_licence::Ed25519LicenceVerifier;
+use bifolio_licence::{
+    DEFAULT_LICENCE_DISPLAY_PATH, ENV_LICENCE_KEY, Ed25519LicenceVerifier, Feature,
+    annual_price_gbp, check_feature, load_licence_key, resolve_key_or_file,
+};
 use bifolio_lqa::DefaultLqaChecker;
 use bifolio_srx::SrxSegmenter;
 use bifolio_sync::{
@@ -29,6 +32,9 @@ use chrono::Utc;
 use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
 
+const PRICING_URL: &str = "https://bifolio.io/#pricing";
+const LICENCE_REQUIRED_EXIT_CODE: u8 = 3;
+
 #[derive(Debug, Parser)]
 #[command(
     name = "bifolio",
@@ -36,6 +42,15 @@ use serde::{Deserialize, Serialize};
     about = "Bifolio — Localization, Translation Memory, ICU/Fluent & Automated LQA CLI"
 )]
 struct Cli {
+    /// Offline Ed25519 licence key (BFL1.*) or path to licence key file
+    #[arg(
+        long = "licence",
+        alias = "license",
+        global = true,
+        value_name = "KEY_OR_FILE"
+    )]
+    licence: Option<String>,
+
     #[command(subcommand)]
     command: Commands,
 }
@@ -326,6 +341,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
     let segmenter = SrxSegmenter;
     let icu = DefaultIcuEngine;
     let lqa = DefaultLqaChecker;
+    let licence_arg = cli.licence.as_deref();
 
     match cli.command {
         Commands::Inspect { file, format, json } => {
@@ -699,6 +715,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Commands::TmImport { tmx, db, json } => {
+            if let Some(code) = check_command_gate(licence_arg, "tm-import", Feature::Tm, json)? {
+                return Ok(code);
+            }
             let t0 = Instant::now();
             let raw = fs::read_to_string(&tmx)?;
             let units = parse_tmx_units(&raw)?;
@@ -724,6 +743,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             target,
             json,
         } => {
+            if let Some(code) = check_command_gate(licence_arg, "tm-export", Feature::Tm, json)? {
+                return Ok(code);
+            }
             let store = SqliteTmStore::open(&db)?;
             let src_loc = source.as_deref().map(LocaleId::parse).transpose()?;
             let trg_loc = target.as_deref().map(LocaleId::parse).transpose()?;
@@ -757,8 +779,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             batch,
             min_score,
             limit,
-            json: _,
+            json,
         } => {
+            if let Some(code) = check_command_gate(licence_arg, "tm-query", Feature::Tm, json)? {
+                return Ok(code);
+            }
             let store = SqliteTmStore::open(&db)?;
             let src_loc = LocaleId::parse(&source)?;
             let trg_loc = LocaleId::parse(&target)?;
@@ -837,8 +862,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             db,
             format,
             min_score,
-            json: _,
+            json,
         } => {
+            if let Some(code) = check_command_gate(licence_arg, "tm-analyze", Feature::Tm, json)? {
+                return Ok(code);
+            }
             let store = SqliteTmStore::open(&db)?;
             let bytes = fs::read(&file)?;
             let fmt = resolve_format(&format, &file)?;
@@ -855,6 +883,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
             batch,
             json,
         } => {
+            if sarif.is_some() || batch.is_some() {
+                let cmd_label = match (batch.is_some(), sarif.is_some()) {
+                    (true, true) => "lqa --batch --sarif",
+                    (true, false) => "lqa --batch",
+                    (false, true) => "lqa --sarif",
+                    _ => "lqa",
+                };
+                if let Some(code) = check_command_gate(licence_arg, cmd_label, Feature::Lqa, json)?
+                {
+                    return Ok(code);
+                }
+            }
             let gloss: Option<Glossary> = match glossary {
                 Some(ref gp) => Some(parse_tbx_glossary(&fs::read_to_string(gp)?)?),
                 None => None,
@@ -1032,6 +1072,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             sarif,
             json,
         } => {
+            if let Some(code) = check_command_gate(licence_arg, "pipeline", Feature::Lqa, json)? {
+                return Ok(code);
+            }
             let t0 = Instant::now();
             fs::create_dir_all(&out)?;
 
@@ -1211,8 +1254,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let verifier = Ed25519LicenceVerifier::default();
             match action {
                 LicenceAction::Verify { key, now, json } => {
+                    let (token, _) = resolve_key_or_file(&key)?;
                     let ts = now.unwrap_or_else(|| Utc::now().to_rfc3339());
-                    let status = verifier.verify(&key, &ts);
+                    let status = verifier.verify(&token, &ts);
                     let valid = matches!(
                         status,
                         LicenceStatus::Valid(_)
@@ -1233,9 +1277,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     })
                 }
                 LicenceAction::Status { key, json } => {
-                    let env_key = key.or_else(|| std::env::var("BIFOLIO_LICENCE_KEY").ok());
-                    let status = match env_key {
-                        Some(k) => verifier.verify(&k, &Utc::now().to_rfc3339()),
+                    let explicit = key.as_deref().or(licence_arg);
+                    let loaded = load_licence_key(explicit)?;
+                    let status = match loaded {
+                        Some(l) => verifier.verify(&l.token, &Utc::now().to_rfc3339()),
                         None => LicenceStatus::Missing,
                     };
                     if json {
@@ -1254,6 +1299,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             markdown,
             json,
         } => {
+            if let Some(code) = check_command_gate(licence_arg, "diff", Feature::Lqa, json)? {
+                return Ok(code);
+            }
             let fmt_b = resolve_format(&format, &base)?;
             let fmt_h = resolve_format(&format, &head)?;
             let base_doc = codec.parse(&fs::read(&base)?, fmt_b)?;
@@ -1289,6 +1337,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
             output,
             json,
         } => {
+            if let Some(code) = check_command_gate(licence_arg, "align", Feature::Migration, json)?
+            {
+                return Ok(code);
+            }
             let src_text = fs::read_to_string(&source_file)?;
             let trg_text = fs::read_to_string(&target_file)?;
             let src_loc = LocaleId::parse(&source)?;
@@ -1327,6 +1379,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             source,
             json,
         } => {
+            if let Some(code) =
+                check_command_gate(licence_arg, "migrate", Feature::Migration, json)?
+            {
+                return Ok(code);
+            }
             let kind = from.trim().to_ascii_lowercase();
             match kind.as_str() {
                 "sdlxliff" | "mqxliff" => {
@@ -1443,6 +1500,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
             reimport,
             json,
         } => {
+            if let Some(code) = check_command_gate(licence_arg, "review-pack", Feature::Lqa, json)?
+            {
+                return Ok(code);
+            }
             let fmt = resolve_format(&format, &file)?;
             let doc = codec.parse(&fs::read(&file)?, fmt)?;
             if let Some(parent) = output.parent()
@@ -1513,6 +1574,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             markdown,
             json,
         } => {
+            if let Some(code) = check_command_gate(licence_arg, "sync-plan", Feature::Lqa, json)? {
+                return Ok(code);
+            }
             let manifest_text = fs::read_to_string(&manifest)?;
             let parsed = parse_bifolio_toml(&manifest_text)?;
             let root_dir = root.unwrap_or_else(|| {
@@ -1571,6 +1635,80 @@ fn run(cli: Cli) -> Result<ExitCode> {
             })
         }
     }
+}
+
+fn check_command_gate(
+    licence_arg: Option<&str>,
+    command_name: &str,
+    feature: Feature,
+    json: bool,
+) -> Result<Option<ExitCode>> {
+    let verifier = Ed25519LicenceVerifier::default();
+    let loaded = load_licence_key(licence_arg)?;
+    let status = match loaded {
+        Some(l) => verifier.verify(&l.token, &Utc::now().to_rfc3339()),
+        None => LicenceStatus::Missing,
+    };
+
+    if check_feature(status.effective_tier(), feature).is_ok() {
+        return Ok(None);
+    }
+
+    let required_tier = feature.required_tier();
+    let required_plan = match required_tier {
+        LicenceTier::Pro => format!("Pro Seat — £{}/yr", annual_price_gbp(required_tier)),
+        LicenceTier::Team => format!("Team — £{}/yr", annual_price_gbp(required_tier)),
+        LicenceTier::Site => format!("Site — £{}/yr", annual_price_gbp(required_tier)),
+        LicenceTier::Free => "Free".to_string(),
+    };
+
+    let status_detail = match &status {
+        LicenceStatus::Missing => "no licence key found".to_string(),
+        LicenceStatus::InvalidSignature(reason) => format!("invalid licence signature ({reason})"),
+        LicenceStatus::Malformed(reason) => format!("malformed licence key ({reason})"),
+        LicenceStatus::Expired { claims, .. } => format!(
+            "licence {} expired on {} (14-day grace period ended)",
+            claims.licence_id, claims.expires_at
+        ),
+        LicenceStatus::Valid(claims) => format!(
+            "active licence {} is on {:?} tier",
+            claims.licence_id, claims.tier
+        ),
+    };
+
+    let plain_msg = format!(
+        "bifolio: '{command_name}' requires a Bifolio {required_tier:?} licence ({required_plan}).\n\
+         Licence status: {status_detail}.\n\
+         Provide an offline Ed25519 licence key via:\n  \
+         • CLI flag:  --licence <key-or-file>\n  \
+         • Env var:   export {ENV_LICENCE_KEY}=\"BFL1....\"\n  \
+         • Key file:  {DEFAULT_LICENCE_DISPLAY_PATH}\n\
+         Get a licence at {PRICING_URL}"
+    );
+
+    eprintln!("{plain_msg}");
+    if json {
+        let err_obj = serde_json::json!({
+            "ok": false,
+            "error": "licence_required",
+            "exit_code": LICENCE_REQUIRED_EXIT_CODE,
+            "command": command_name,
+            "feature": feature.as_str(),
+            "required_tier": format!("{required_tier:?}").to_ascii_lowercase(),
+            "required_plan": required_plan,
+            "licence_status": status,
+            "message": plain_msg,
+            "pricing_url": PRICING_URL,
+            "how_to_activate": [
+                "--licence <key-or-file>",
+                format!("{ENV_LICENCE_KEY}=<key>"),
+                DEFAULT_LICENCE_DISPLAY_PATH,
+            ]
+        });
+        println!("{}", serde_json::to_string_pretty(&err_obj)?);
+    }
+
+    Ok(Some(ExitCode::from(LICENCE_REQUIRED_EXIT_CODE)))
 }
 
 fn eval_plural_values(

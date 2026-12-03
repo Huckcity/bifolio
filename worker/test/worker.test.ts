@@ -5,7 +5,7 @@ import {
   verifyLicenceToken,
   verifyStripeSignature,
 } from "../src/crypto.ts";
-import { handleRequest, isLiveStripeKey } from "../src/index.ts";
+import { computeSeatsForTier, handleRequest, isLiveStripeKey } from "../src/index.ts";
 import type { WorkerEnv } from "../src/index.ts";
 import { MemoryStorageBackend } from "../src/store.ts";
 
@@ -237,7 +237,7 @@ describe("Bifolio Billing Worker", () => {
     assert.equal(verified.claims?.licence_id, ret.licence_id);
     assert.equal(verified.claims?.tier, "pro");
 
-    // 4. HTML /claim page renders key by text
+    // 4. HTML /claim page renders key by text and v0.2.0 download links
     const rClaim = await handleRequest(
       new Request("http://127.0.0.1:8787/claim?session_id=cs_test_life_001"),
       env,
@@ -246,6 +246,9 @@ describe("Bifolio Billing Worker", () => {
     const claimHtml = await rClaim.text();
     assert.ok(claimHtml.includes(ret.licence_key));
     assert.ok(claimHtml.includes("[hidden]{display:none!important}"));
+    assert.ok(claimHtml.includes("Download Signed Bifolio 0.2.0 Binaries"));
+    assert.ok(claimHtml.includes("bifolio-v0.2.0-aarch64-apple-darwin.tar.gz"));
+    assert.ok(claimHtml.includes("https://github.com/Huckcity/bifolio/releases/latest"));
 
     // 5. Lost-key resend finds active licence case-insensitively
     const rResend = await handleRequest(
@@ -368,5 +371,271 @@ describe("Bifolio Billing Worker", () => {
     assert.equal(rBad2.status, 400);
     const badBody2 = (await rBad2.json()) as { error: string };
     assert.match(badBody2.error, /live-mode/i);
+  });
+
+  it("scales Team seats across 1x (5), 3x (15), and 9x (45) packs including expand[]=line_items", async () => {
+    assert.equal(computeSeatsForTier("team", 1), 5);
+    assert.equal(computeSeatsForTier("team", 2), 10);
+    assert.equal(computeSeatsForTier("team", 3), 15);
+    assert.equal(computeSeatsForTier("team", 9), 45);
+    assert.equal(computeSeatsForTier("team", 0), 5);
+    assert.equal(computeSeatsForTier("pro", 1), 1);
+    assert.equal(computeSeatsForTier("pro", 3), 3);
+    assert.equal(computeSeatsForTier("site", 1), 50);
+    assert.equal(computeSeatsForTier("site", 2), 100);
+
+    const expandedUrls: string[] = [];
+    const sessionQtyMap: Record<string, number> = {
+      cs_test_team_q1: 1,
+      cs_test_team_q3: 3,
+      cs_test_team_q9: 9,
+    };
+
+    const mockFetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      expandedUrls.push(url);
+      for (const [sid, qty] of Object.entries(sessionQtyMap)) {
+        if (url.includes(`/v1/checkout/sessions/${sid}`) && url.includes("expand[]=line_items")) {
+          return new Response(
+            JSON.stringify({
+              id: sid,
+              payment_status: "paid",
+              payment_link: "plink_team_live",
+              amount_total: 99000 * qty,
+              customer: `cus_${sid}`,
+              subscription: {
+                id: `sub_${sid}`,
+                status: "active",
+                current_period_end: Math.floor(Date.now() / 1000) + 365 * 86400,
+                items: {
+                  data: [
+                    {
+                      quantity: qty,
+                      price: { id: "price_team_annual", unit_amount: 99000 },
+                    },
+                  ],
+                },
+              },
+              customer_details: { email: `team-${qty}@example.com`, name: `Team ${qty}x Ltd` },
+              line_items: {
+                data: [
+                  {
+                    quantity: qty,
+                    price: { id: "price_team_annual", unit_amount: 99000 },
+                  },
+                ],
+              },
+            }),
+            { status: 200 },
+          );
+        }
+      }
+      return new Response(JSON.stringify({ error: { message: `unexpected mock url: ${url}` } }), {
+        status: 404,
+      });
+    }) as typeof fetch;
+
+    const env = makeEnv({
+      __fetch: mockFetch,
+      PLANS: JSON.stringify({ plink_team_live: "team" }),
+    });
+
+    const cases: Array<{ sessionId: string; quantity: number; expectedSeats: number }> = [
+      { sessionId: "cs_test_team_q1", quantity: 1, expectedSeats: 5 },
+      { sessionId: "cs_test_team_q3", quantity: 3, expectedSeats: 15 },
+      { sessionId: "cs_test_team_q9", quantity: 9, expectedSeats: 45 },
+    ];
+
+    for (const c of cases) {
+      // Simulate real Stripe checkout.session.completed webhook where line_items is omitted
+      const webhookEvent = {
+        id: `evt_team_${c.quantity}`,
+        type: "checkout.session.completed",
+        data: {
+          object: {
+            id: c.sessionId,
+            payment_status: "paid",
+            payment_link: "plink_team_live",
+            amount_total: 99000 * c.quantity,
+            customer: `cus_${c.sessionId}`,
+            subscription: `sub_${c.sessionId}`,
+            customer_details: { email: `team-${c.quantity}@example.com`, name: `Team ${c.quantity}x Ltd` },
+          },
+        },
+      };
+      const res = await handleRequest(await signedWebhookRequest(webhookEvent), env);
+      assert.equal(res.status, 200);
+
+      const retRes = await handleRequest(
+        new Request(`http://127.0.0.1:8787/api/licence/retrieve?session_id=${c.sessionId}`),
+        env,
+      );
+      assert.equal(retRes.status, 200);
+      const ret = (await retRes.json()) as {
+        tier: string;
+        seats: number;
+        licence_key: string;
+      };
+      assert.equal(ret.tier, "team", `quantity=${c.quantity} must stay on team tier even when total >= £3,900`);
+      assert.equal(ret.seats, c.expectedSeats, `expected ${c.expectedSeats} seats for quantity=${c.quantity}`);
+
+      const verified = await verifyLicenceToken(ret.licence_key, DEV_PUB_HEX);
+      assert.equal(verified.valid, true);
+      assert.equal(verified.claims?.tier, "team");
+      assert.equal(verified.claims?.seats, c.expectedSeats);
+    }
+
+    assert.equal(
+      expandedUrls.filter((u) => u.includes("expand[]=line_items")).length,
+      3,
+      "expected expand[]=line_items fetch for each webhook missing line_items",
+    );
+  });
+
+  it("re-mints exact seats on Team subscription quantity update (1 -> 4 -> 20 seats) and preserves on invoice.paid", async () => {
+    let liveSubQty = 1;
+    const periodEnd = Math.floor(Date.now() / 1000) + 365 * 86400;
+    const renewedPeriodEnd = periodEnd + 365 * 86400;
+
+    const mockFetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/v1/subscriptions/sub_team_scale_001")) {
+        return new Response(
+          JSON.stringify({
+            id: "sub_team_scale_001",
+            customer: "cus_team_scale_001",
+            status: "active",
+            current_period_end: renewedPeriodEnd,
+            items: {
+              data: [
+                {
+                  quantity: liveSubQty,
+                  price: { id: "price_team_annual", unit_amount: 99000 },
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: { message: `unexpected mock url: ${url}` } }), {
+        status: 404,
+      });
+    }) as typeof fetch;
+
+    const env = makeEnv({ __fetch: mockFetch });
+
+    // 1. Initial 1x Team checkout (5 seats) with inline line_items
+    const checkoutEvent = {
+      id: "evt_scale_checkout_1",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: "cs_team_scale_001",
+          payment_status: "paid",
+          customer: "cus_team_scale_001",
+          subscription: "sub_team_scale_001",
+          customer_details: { email: "ops@teamscale.example", name: "TeamScale Ltd" },
+          line_items: {
+            data: [{ quantity: 1, price: { id: "price_team_annual", unit_amount: 99000 } }],
+          },
+        },
+      },
+    };
+    const rCheckout = await handleRequest(await signedWebhookRequest(checkoutEvent), env);
+    assert.equal(rCheckout.status, 200);
+
+    const rInit = await handleRequest(
+      new Request("http://127.0.0.1:8787/api/licence/retrieve?session_id=cs_team_scale_001"),
+      env,
+    );
+    const init = (await rInit.json()) as { licence_id: string; tier: string; seats: number; licence_key: string };
+    assert.equal(init.tier, "team");
+    assert.equal(init.seats, 5);
+
+    // 2. customer.subscription.created arrives with quantity=2 -> syncs to 10 seats
+    liveSubQty = 2;
+    const createdEvent = {
+      id: "evt_scale_sub_created",
+      type: "customer.subscription.created",
+      data: {
+        object: {
+          id: "sub_team_scale_001",
+          customer: "cus_team_scale_001",
+          status: "active",
+          current_period_end: periodEnd,
+          items: {
+            data: [{ quantity: 2, price: { id: "price_team_annual", unit_amount: 99000 } }],
+          },
+        },
+      },
+    };
+    const rCreated = await handleRequest(await signedWebhookRequest(createdEvent), env);
+    assert.equal(rCreated.status, 200);
+    const rAfterCreated = await handleRequest(
+      new Request("http://127.0.0.1:8787/api/licence/retrieve?session_id=cs_team_scale_001"),
+      env,
+    );
+    const afterCreated = (await rAfterCreated.json()) as { licence_id: string; seats: number; licence_key: string };
+    assert.equal(afterCreated.licence_id, init.licence_id);
+    assert.equal(afterCreated.seats, 10);
+
+    // 3. Billing Portal upgrade: quantity 1/2 -> 4 packs -> 20 seats
+    liveSubQty = 4;
+    const updEvent = {
+      id: "evt_scale_sub_upd_4",
+      type: "customer.subscription.updated",
+      data: {
+        object: {
+          id: "sub_team_scale_001",
+          customer: "cus_team_scale_001",
+          status: "active",
+          current_period_end: periodEnd,
+          items: {
+            data: [{ quantity: 4, price: { id: "price_team_annual", unit_amount: 99000 } }],
+          },
+        },
+      },
+    };
+    const rUpd = await handleRequest(await signedWebhookRequest(updEvent), env);
+    assert.equal(rUpd.status, 200);
+
+    const rAfterUpd = await handleRequest(
+      new Request("http://127.0.0.1:8787/api/licence/retrieve?session_id=cs_team_scale_001"),
+      env,
+    );
+    const afterUpd = (await rAfterUpd.json()) as { licence_id: string; tier: string; seats: number; licence_key: string };
+    assert.equal(afterUpd.licence_id, init.licence_id);
+    assert.equal(afterUpd.tier, "team");
+    assert.equal(afterUpd.seats, 20);
+    const verifiedUpd = await verifyLicenceToken(afterUpd.licence_key, DEV_PUB_HEX);
+    assert.equal(verifiedUpd.valid, true);
+    assert.equal(verifiedUpd.claims?.seats, 20);
+
+    // 4. Annual renewal invoice.paid keeps 20 seats (4 packs)
+    const invEvent = {
+      id: "evt_scale_inv_paid",
+      type: "invoice.paid",
+      data: {
+        object: {
+          subscription: "sub_team_scale_001",
+          customer: "cus_team_scale_001",
+          lines: { data: [{ quantity: 4, period: { end: renewedPeriodEnd } }] },
+        },
+      },
+    };
+    const rInv = await handleRequest(await signedWebhookRequest(invEvent), env);
+    assert.equal(rInv.status, 200);
+
+    const rAfterInv = await handleRequest(
+      new Request("http://127.0.0.1:8787/api/licence/retrieve?session_id=cs_team_scale_001"),
+      env,
+    );
+    const afterInv = (await rAfterInv.json()) as { licence_id: string; tier: string; seats: number; licence_key: string };
+    assert.equal(afterInv.licence_id, init.licence_id);
+    assert.equal(afterInv.seats, 20);
+    const verifiedInv = await verifyLicenceToken(afterInv.licence_key, DEV_PUB_HEX);
+    assert.equal(verifiedInv.valid, true);
+    assert.equal(verifiedInv.claims?.seats, 20);
   });
 });

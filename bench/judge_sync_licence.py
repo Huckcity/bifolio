@@ -19,6 +19,7 @@ Verifies:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,7 @@ sys.path.insert(0, str(BENCH_DIR))
 from common import (  # noqa: E402
     OUT_DIR,
     emit_result,
+    get_bench_dev_pro_token,
     make_arg_parser,
     missing_binary_result,
     resolve_bifolio_bin,
@@ -41,6 +43,7 @@ from common import (  # noqa: E402
 
 TARGETS = {
     "crypto_tamper_pass_pct": 100.0,
+    "gating_pass_pct": 100.0,
     "migration_roundtrip_pct": 100.0,
     "stripe_sandbox_e2e": True,
 }
@@ -139,27 +142,173 @@ def run_crypto_tests(bin_path: Path) -> tuple[int, int, list[dict[str, Any]]]:
 
     passed = 0
     details: list[dict[str, Any]] = []
-    for name, cli_args, exp_rc, exp_status in cases:
-        rc, out, err, _ = run_bifolio(bin_path, cli_args)
-        actual_status = None
-        try:
-            parsed = json.loads(out)
-            actual_status = parsed.get("status")
-        except Exception:
-            pass
-        ok = rc == exp_rc and actual_status == exp_status
-        if ok:
-            passed += 1
-        details.append({
-            "case": name,
-            "ok": ok,
-            "expected_rc": exp_rc,
-            "actual_rc": rc,
-            "expected_status": exp_status,
-            "actual_status": actual_status,
-            "stderr": err.strip()[:120] if not ok else "",
-        })
+    with tempfile.TemporaryDirectory(prefix="bifolio_crypto_home_") as clean_home:
+        clean_env = os.environ.copy()
+        clean_env.pop("BIFOLIO_LICENCE_KEY", None)
+        clean_env["HOME"] = clean_home
+        clean_env["USERPROFILE"] = clean_home
+        for name, cli_args, exp_rc, exp_status in cases:
+            rc, out, err, _ = run_bifolio(
+                bin_path, cli_args, env=clean_env, with_bench_licence=False
+            )
+            actual_status = None
+            try:
+                parsed = json.loads(out)
+                actual_status = parsed.get("status")
+            except Exception:
+                pass
+            ok = rc == exp_rc and actual_status == exp_status
+            if ok:
+                passed += 1
+            details.append({
+                "case": name,
+                "ok": ok,
+                "expected_rc": exp_rc,
+                "actual_rc": rc,
+                "expected_status": exp_status,
+                "actual_status": actual_status,
+                "stderr": err.strip()[:120] if not ok else "",
+            })
     return passed, len(cases), details
+
+
+SAMPLE_XLF2 = """<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="de">
+  <file id="f1">
+    <unit id="u1">
+      <segment id="s1">
+        <source>Save changes</source>
+        <target>Änderungen speichern</target>
+      </segment>
+    </unit>
+  </file>
+</xliff>
+"""
+
+SAMPLE_TMX = """<?xml version="1.0" encoding="utf-8"?>
+<tmx version="1.4">
+  <header creationtool="bifolio-judge" creationtoolversion="0.2.0" datatype="plaintext" segtype="sentence" adminlang="en" srclang="en" o-tmf="unknown"/>
+  <body>
+    <tu tuid="1">
+      <tuv xml:lang="en"><seg>Save changes</seg></tuv>
+      <tuv xml:lang="de"><seg>Änderungen speichern</seg></tuv>
+    </tu>
+  </body>
+</tmx>
+"""
+
+
+def run_gating_tests(bin_path: Path) -> tuple[int, int, list[dict[str, Any]]]:
+    passed = 0
+    details: list[dict[str, Any]] = []
+    pro_token = get_bench_dev_pro_token()
+
+    with tempfile.TemporaryDirectory(prefix="bifolio_gate_") as td:
+        tmp = Path(td)
+        clean_home = tmp / "home"
+        clean_home.mkdir(parents=True, exist_ok=True)
+        clean_env = os.environ.copy()
+        clean_env.pop("BIFOLIO_LICENCE_KEY", None)
+        clean_env["HOME"] = str(clean_home)
+        clean_env["USERPROFILE"] = str(clean_home)
+
+        xlf = tmp / "sample.xlf"
+        tmx = tmp / "sample.tmx"
+        db = tmp / "tm.sqlite"
+        sarif = tmp / "out.sarif"
+        lqa_batch = tmp / "lqa.jsonl"
+        sdl = tmp / "sample.sdlxliff"
+        mig_out = tmp / "migrated.xlf"
+        pipe_in = tmp / "pipe_in"
+        pipe_out = tmp / "pipe_out"
+        key_file = tmp / "pro.key"
+
+        pipe_in.mkdir(parents=True, exist_ok=True)
+        xlf.write_text(SAMPLE_XLF2, encoding="utf-8")
+        tmx.write_text(SAMPLE_TMX, encoding="utf-8")
+        sdl.write_text(SAMPLE_SDLXLIFF, encoding="utf-8")
+        (pipe_in / "app.xlf").write_text(SAMPLE_XLF2, encoding="utf-8")
+        lqa_batch.write_text(
+            '{"id":"c1","source_locale":"en","target_locale":"de","source":"Save","target":"Speichern"}\n',
+            encoding="utf-8",
+        )
+        key_file.write_text(pro_token + "\n", encoding="utf-8")
+
+        # 1. Free commands exit 0 when unlicensed
+        free_cases: list[tuple[str, list[str], str | None]] = [
+            ("unlicensed_inspect", ["inspect", str(xlf), "--json"], None),
+            ("unlicensed_icu_parse", ["icu-parse", "--stdin", "--json"], "{n, plural, one {# item} other {# items}}"),
+            ("unlicensed_lqa_single", ["lqa", str(xlf), "--json"], None),
+        ]
+        for name, cli_args, stdin_text in free_cases:
+            rc, _, err, _ = run_bifolio(
+                bin_path, cli_args, stdin_text=stdin_text, env=clean_env, with_bench_licence=False
+            )
+            ok = rc == 0
+            if ok:
+                passed += 1
+            details.append({"case": name, "ok": ok, "expected_rc": 0, "actual_rc": rc, "stderr": err.strip()[:120] if not ok else ""})
+
+        # 2. Pro+ commands exit 3 with https://bifolio.io/#pricing when unlicensed
+        gated_cases: list[tuple[str, list[str], bool]] = [
+            ("unlicensed_tm_import", ["tm-import", str(tmx), "--db", str(db)], False),
+            ("unlicensed_lqa_sarif", ["lqa", str(xlf), "--sarif", str(sarif)], False),
+            ("unlicensed_lqa_batch_json", ["lqa", "--batch", str(lqa_batch), "--json"], True),
+            ("unlicensed_migrate", ["migrate", str(sdl), "--from", "sdlxliff", "-o", str(mig_out)], False),
+            ("unlicensed_pipeline", ["pipeline", str(pipe_in), "--tm", str(tmx), "--out", str(pipe_out)], False),
+        ]
+        for name, cli_args, expect_json in gated_cases:
+            rc, out, err, _ = run_bifolio(
+                bin_path, cli_args, env=clean_env, with_bench_licence=False
+            )
+            has_url = "https://bifolio.io/#pricing" in err
+            json_ok = True
+            if expect_json:
+                try:
+                    parsed = json.loads(out)
+                    json_ok = parsed.get("exit_code") == 3 and parsed.get("pricing_url") == "https://bifolio.io/#pricing"
+                except Exception:
+                    json_ok = False
+            ok = rc == 3 and has_url and json_ok
+            if ok:
+                passed += 1
+            details.append({
+                "case": name,
+                "ok": ok,
+                "expected_rc": 3,
+                "actual_rc": rc,
+                "has_pricing_url": has_url,
+                "stderr": err.strip()[:120] if not ok else "",
+            })
+
+        # 3. Valid Pro key unlocks tm-import, lqa --sarif, migrate, pipeline (via env, --licence file, and ~/.config/bifolio/licence.key)
+        env_with_key = clean_env.copy()
+        env_with_key["BIFOLIO_LICENCE_KEY"] = pro_token
+
+        cfg_home = tmp / "home_with_cfg"
+        cfg_dir = cfg_home / ".config" / "bifolio"
+        cfg_dir.mkdir(parents=True, exist_ok=True)
+        (cfg_dir / "licence.key").write_text(pro_token + "\n", encoding="utf-8")
+        env_with_cfg = clean_env.copy()
+        env_with_cfg["HOME"] = str(cfg_home)
+        env_with_cfg["USERPROFILE"] = str(cfg_home)
+
+        unlock_cases: list[tuple[str, list[str], dict[str, str]]] = [
+            ("licensed_tm_import_env", ["tm-import", str(tmx), "--db", str(db), "--json"], env_with_key),
+            ("licensed_lqa_sarif_flag_file", ["--licence", str(key_file), "lqa", str(xlf), "--sarif", str(sarif), "--json"], clean_env),
+            ("licensed_migrate_config_file", ["migrate", str(sdl), "--from", "sdlxliff", "-o", str(mig_out), "--json"], env_with_cfg),
+            ("licensed_pipeline_env", ["pipeline", str(pipe_in), "--tm", str(tmx), "--out", str(pipe_out), "--json"], env_with_key),
+        ]
+        for name, cli_args, case_env in unlock_cases:
+            rc, _, err, _ = run_bifolio(
+                bin_path, cli_args, env=case_env, with_bench_licence=False
+            )
+            ok = rc == 0
+            if ok:
+                passed += 1
+            details.append({"case": name, "ok": ok, "expected_rc": 0, "actual_rc": rc, "stderr": err.strip()[:120] if not ok else ""})
+
+    return passed, len(details), details
 
 
 def run_migration_tests(bin_path: Path) -> tuple[int, int, list[dict[str, Any]]]:
@@ -225,12 +374,14 @@ def main() -> int:
 
     t0 = time.perf_counter()
     c_pass, c_total, c_details = run_crypto_tests(bin_path)
+    g_pass, g_total, g_details = run_gating_tests(bin_path)
     m_pass, m_total, m_details = run_migration_tests(bin_path)
     stripe_ok, stripe_details = check_stripe_sandbox_proof()
 
     crypto_pct = round((c_pass / max(c_total, 1)) * 100.0, 2)
+    gating_pct = round((g_pass / max(g_total, 1)) * 100.0, 2)
     mig_pct = round((m_pass / max(m_total, 1)) * 100.0, 2)
-    passed = crypto_pct >= 100.0 and mig_pct >= 100.0 and stripe_ok
+    passed = crypto_pct >= 100.0 and gating_pct >= 100.0 and mig_pct >= 100.0 and stripe_ok
 
     result = {
         "judge": "judge_sync_licence",
@@ -241,6 +392,9 @@ def main() -> int:
             "crypto_tamper_pass_pct": crypto_pct,
             "crypto_passed": c_pass,
             "crypto_total": c_total,
+            "gating_pass_pct": gating_pct,
+            "gating_passed": g_pass,
+            "gating_total": g_total,
             "migration_roundtrip_pct": mig_pct,
             "migration_passed": m_pass,
             "migration_total": m_total,
@@ -250,6 +404,7 @@ def main() -> int:
         "elapsed_sec": round(time.perf_counter() - t0, 2),
         "details": {
             "crypto": c_details,
+            "gating": g_details,
             "migration": m_details,
             "stripe_sandbox": stripe_details,
         },

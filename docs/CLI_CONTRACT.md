@@ -1,6 +1,6 @@
 # Bifolio — Frozen CLI Contract (`bifolio`)
 
-**Status:** Frozen for M1–M3 (shared across all Wave 1 engines and all 6 independent headless judges in `bench/`).  
+**Status:** Frozen for M1–M3 (`v0.2.0` adds CLI Pro+ tier gating with exit code `3`; shared across all engines and independent headless judges in `bench/`).  
 **Binary:** `bifolio` (crate `crates/bifolio-cli`, built to `target/debug/bifolio` / `target/release/bifolio`).  
 **JSON IR Types:** Every structured IR object (`Document`, `TmMatch`, `LeverageReport`, `LqaReport`, `SarifReport`, `SegmentedSpan`, `Placeholder`, `LicenceStatus`) serializes using the exact `serde` definitions frozen in `crates/bifolio-core`.
 
@@ -12,6 +12,14 @@
   - `0`: Success (or batch evaluation completed; inspect per-item `ok` / `report.passed` fields).
   - `1`: CLI usage error, I/O failure, invalid format/parse failure, or internal error.
   - `2`: Verification / gate failure on single-item checks (`bifolio lqa <file>` found Critical/Error issues; `bifolio licence verify <key>` rejected key).
+  - `3`: Licence / tier gate required (unlicensed or insufficient-tier invocation of a Pro+ command). Stderr prints a plain message naming the required tier (`Pro Seat — £290/yr`), activation methods (`--licence <key-or-file>`, `BIFOLIO_LICENCE_KEY`, `~/.config/bifolio/licence.key`), and `https://bifolio.io/#pricing`. When `--json` is passed, `stdout` emits a single structured JSON error object with `"ok": false`, `"error": "licence_required"`, `"exit_code": 3`, `"required_tier"`, `"pricing_url"`, and `"licence_status"`.
+- **Licence resolution precedence (global `--licence <key-or-file>`):**
+  1. `--licence <key-or-file>` (accepts either a raw `BFL1.*` / `BIFOLIO-v1.*` token or a path to a key file; can be passed before or after the subcommand)
+  2. `BIFOLIO_LICENCE_KEY` environment variable
+  3. `~/.config/bifolio/licence.key`
+- **Free vs. Pro+ CLI tier enforcement (`v0.2.0+`):**
+  - **Free (no licence required):** `inspect`, `extract`, `reconstruct`, `roundtrip`, `segment`, `srx-export`, `icu-parse`, `icu-plural`, `ftl-parse`, single-file `lqa` (when neither `--sarif` nor `--batch` is used), `licence verify`, `licence status`, `--version`, `--help`.
+  - **Pro+ required (valid offline Ed25519 Pro/Team/Site key):** `tm-import`, `tm-export`, `tm-query`, `tm-analyze`, `lqa --sarif`, `lqa --batch`, `migrate`, `diff`, `align`, `review-pack`, `sync-plan`, `pipeline`.
 - **`--format` values (case-insensitive):**
   `auto` (default, inferred from extension/content), `xliff2` / `xliff21`, `xliff20`, `xliff12`, `sdlxliff`, `mqxliff`, `po`, `pot`, `ftl`, `android`, `strings`, `xcstrings`, `json`, `i18next`, `arb`, `yaml`, `properties`, `tmx`, `tbx`.
 - **Stdout vs Stderr:** When `--json` is passed, `stdout` contains **only** a single valid JSON object (no banner, no log lines). Diagnostics/logs go strictly to `stderr`.
@@ -273,8 +281,8 @@ Walks `<input_dir>`, ingests every supported localization file, segments via SRX
 
 ## 7. Offline Ed25519 Licence Management
 
-### `bifolio licence verify <key> [--now <rfc3339>] [--json]`
-Verifies an offline Ed25519 licence token and prints `bifolio_core::LicenceStatus` JSON. Exit code `0` if valid (or in grace window), `2` otherwise.
+### `bifolio licence verify <key-or-file> [--now <rfc3339>] [--json]`
+Verifies an offline Ed25519 licence token (or path to a key file) and prints `bifolio_core::LicenceStatus` JSON. Exit code `0` if valid (or in grace window), `2` otherwise.
 
-### `bifolio licence status [--key <key>] [--json]`
-Checks `--key` or `BIFOLIO_LICENCE_KEY` env var / local licence file and prints `bifolio_core::LicenceStatus` JSON (returns `{"status":"missing"}` with exit code `0` when operating in Free tier).
+### `bifolio licence status [--key <key-or-file>] [--json]`
+Checks `--key` -> `--licence` -> `BIFOLIO_LICENCE_KEY` -> `~/.config/bifolio/licence.key` and prints `bifolio_core::LicenceStatus` JSON (returns `{"status":"missing"}` with exit code `0` when operating in Free tier).

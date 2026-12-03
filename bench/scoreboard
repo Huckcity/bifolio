@@ -145,6 +145,7 @@ def summarize_metrics(key: str, res: dict[str, Any]) -> str:
     if key == "sync_licence":
         return (
             f"Crypto {m.get('crypto_tamper_pass_pct', 0)}%, "
+            f"Gate {m.get('gating_pass_pct', 0)}%, "
             f"Mig {m.get('migration_roundtrip_pct', 0)}%, "
             f"Stripe={'OK' if m.get('stripe_sandbox_e2e') else 'PENDING'}"
         )

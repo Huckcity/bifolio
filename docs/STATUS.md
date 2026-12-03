@@ -1,7 +1,7 @@
 # Bifolio — Status & Resume Log
 
 **Last Updated:** 2026-12-03  
-**Current Milestone:** **LIVE in Production (`v0.1.1` signed release, `https://bifolio.io`, `https://licence.bifolio.io`, live ALGD Stripe)**  
+**Current Milestone:** **v0.2.0 Release Gate Ready (CLI Pro+ Tier Gating, `bench-key` feature, Team Seat Scaling, Live ALGD Stripe, `https://bifolio.io`, `https://licence.bifolio.io`)**  
 **Active Branch:** `main`  
 **Repo Path:** `/home/adam/switchboard/streams/s8pqmp/repos/bifolio`
 
@@ -11,7 +11,8 @@
 
 - **Domain & Hosting:** `https://bifolio.io` (Cloudflare Registrar, `$32.00 USD`, renews `2027-12-03`, `auto_renew: true`, Zone ID `7f493ac95b05a1bb67f75e447ba189d7`). GitHub Pages custom domain with HTTPS enforced; `www.bifolio.io` 301s to `https://bifolio.io`. Cloudflare Email Routing enabled (`support@`, `hello@`, `licence@bifolio.io` → `adam@algd.store`, DMARC `p=reject`).
 - **Licence & Billing Worker:** `https://licence.bifolio.io` (Cloudflare Worker `bifolio-billing-worker`, KV `bifolio-licences` `0ae7528944094ab3b631dfdf78c65bed`, `GET /health` → HTTP 200 `ok: true, mode: "live", key_id: "prod-2026-1"`).
-- **Production Ed25519 Keypair (`prod-2026-1`):** Public key `de737530eca8ffa18cb0cf3090daca431c77e03c08ceff824258995a17b1efc4` embedded in `crates/bifolio-licence/src/keyring.rs` (`dev-1` gated to `#[cfg(any(test, debug_assertions))]`); private key stored in workstation encrypted `secrets` store (`BIFOLIO_LICENCE_ED25519_PRIVATE_KEY`) and Cloudflare Worker secret.
+- **Production Ed25519 Keypair (`prod-2026-1`):** Public key `de737530eca8ffa18cb0cf3090daca431c77e03c08ceff824258995a17b1efc4` embedded in `crates/bifolio-licence/src/keyring.rs` (`dev-1` gated strictly to `#[cfg(any(test, debug_assertions, feature = "bench-key"))]`, excluded from production `--release` binaries); private key stored in workstation encrypted `secrets` store (`BIFOLIO_LICENCE_ED25519_PRIVATE_KEY`) and Cloudflare Worker secret.
+- **CLI Pro+ Tier Gating (`v0.2.0`):** `bifolio-cli` enforces Pro+ offline Ed25519 verification via `check_feature()` on `tm-import`, `tm-export`, `tm-query`, `tm-analyze`, `lqa --sarif`, `lqa --batch`, `migrate`, `diff`, `align`, `review-pack`, `sync-plan`, and `pipeline` (exit code `3` with `https://bifolio.io/#pricing` guidance and `--json` error object when unlicensed; key precedence `--licence <key-or-file>` -> `BIFOLIO_LICENCE_KEY` -> `~/.config/bifolio/licence.key`). Free commands (`inspect`, `extract`, `reconstruct`, `roundtrip`, `segment`, `srx-export`, `icu-parse`, `icu-plural`, `ftl-parse`, single-file `lqa`, `licence verify`/`status`) remain unlocked with no key.
 - **Live ALGD Stripe (`acct_1UMSZOI9ym0eRrS2` — public name ALGD, statement `ALGDLTD`, Lookout key `woodshed`):**
   - **Pro (£290/yr, 1 seat):** `prod_Vk7fC7tWJzJxhR` / `price_1UidQUI9ym0eRrS26e7S7gJc` / `plink_1UidQVI9ym0eRrS2q8oaJL8n` → `https://buy.stripe.com/bJedR96kA12ccYmcxI3Ru05`
   - **Team (£990/yr, 5 seats):** `prod_Vk7ft2hZJyN46l` / `price_1UidQWI9ym0eRrS2g1BNGBcA` / `plink_1UidQXI9ym0eRrS2AOOIwRrO` → `https://buy.stripe.com/aFa3cv7oE7qA2jI0P03Ru06`
@@ -23,17 +24,17 @@
 
 ---
 
-## Final Full-Corpus Scoreboard (`a4840a0`, `--full`, 202.77s — 7/7 PASS)
+## Final Full-Corpus Scoreboard (`bifolio 0.2.0`, `--full`, 344.53s — 7/7 PASS)
 
 | Component | Judge | Charter Target | Verified `--full` Score | Elapsed | Status |
 |---|---|---|---|---|---|
-| **bifolio-format** | `bench/judge_format.py` | XLIFF2 >=99%/100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0%/100.0%, XSD 100.0%, PO 100.0%, FTL 100.0%, XML 100.0%, TMX 100.0% | 157.7s | **PASS** |
-| **bifolio-srx** | `bench/judge_srx.py` | SRX XSD valid, F1 >=99%, >=5.0x Okapi | XSD=OK, F1 99.903%, 26.23x Okapi | 3.3s | **PASS** |
-| **bifolio-icu** | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | CLDR49 100.0%, FormatJS 100.0%, Fluent 100.0% | 0.4s | **PASS** |
-| **bifolio-tm** | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps | DTD=OK, R@5 99.54%, r=0.9991, 4,935.1 qps | 36.6s | **PASS** |
-| **bifolio-lqa** | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF valid | P 100.0%, R 100.0%, CritR 100.0%, SARIF=OK | 0.2s | **PASS** |
-| **bifolio-sync/licence** | `bench/judge_sync_licence.py` | Ed25519 100%, SDL/MQXLIFF 100%, Stripe E2E | Crypto 100.0% (8/8), Mig 100.0% (2/2), Stripe=OK | 0.2s | **PASS** |
-| **bifolio-e2e** | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26), SARIF=OK, 5.61x tikal | 4.1s | **PASS** |
+| **bifolio-format** | `bench/judge_format.py` | XLIFF2 >=99%/100%, XSD/PO/FTL/XML/TMX 100% | XLIFF2 100.0%/100.0%, XSD 100.0%, PO 100.0%, FTL 100.0%, XML 100.0%, TMX 100.0% | 279.5s | **PASS** |
+| **bifolio-srx** | `bench/judge_srx.py` | SRX XSD valid, F1 >=99%, >=5.0x Okapi | XSD=OK, F1 99.903%, 33.01x Okapi | 5.7s | **PASS** |
+| **bifolio-icu** | `bench/judge_icu.py` | CLDR 49 100%, FormatJS >=99.5%, Fluent >=99% | CLDR49 100.0%, FormatJS 100.0%, Fluent 100.0% | 0.7s | **PASS** |
+| **bifolio-tm** | `bench/judge_tm.py` | TMX DTD valid, Recall@5 >=99%, >=2,000 qps | DTD=OK, R@5 99.54%, r=0.9991, 2,303.9 qps | 50.9s | **PASS** |
+| **bifolio-lqa** | `bench/judge_lqa.py` | P >=98%, R >=98%, CritR 100%, SARIF valid | P 100.0%, R 100.0%, CritR 100.0%, SARIF=OK | 0.5s | **PASS** |
+| **bifolio-sync/licence** | `bench/judge_sync_licence.py` | Ed25519 100%, CLI gating 100%, SDL/MQXLIFF 100%, Stripe E2E | Crypto 100.0% (8/8), Gate 100.0% (12/12), Mig 100.0% (2/2), Stripe=OK | 0.5s | **PASS** |
+| **bifolio-e2e** | `bench/judge_e2e.py` | ExtVal 100%, SARIF valid, >=5.0x Okapi tikal | ExtVal 100.0% (26/26), SARIF=OK, 5.75x tikal | 6.0s | **PASS** |
 
 - **Fuzzing (`fuzz/`):** 8 libFuzzer + ASan targets, **3,636,679** clean post-fix execs (0 crashes/OOMs/timeouts).
 

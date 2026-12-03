@@ -98,7 +98,7 @@ impl Default for KeyRing {
         let prod_vk = VerifyingKey::from_bytes(&PROD_PUBLIC_KEY_BYTES)
             .expect("valid embedded production Ed25519 key");
         ring.insert(PROD_KEY_ID, prod_vk);
-        #[cfg(any(test, debug_assertions))]
+        #[cfg(any(test, debug_assertions, feature = "bench-key"))]
         {
             let dev_vk = VerifyingKey::from_bytes(&DEV_PUBLIC_KEY_BYTES)
                 .expect("valid embedded development Ed25519 key");

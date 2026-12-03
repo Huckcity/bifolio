@@ -336,11 +336,29 @@ function unixToIso(tsSec: unknown): string | null {
   return new Date(n * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
+export function computeSeatsForTier(tier: PaidTier, quantity: unknown = 1): number {
+  const parsed = Math.floor(Number(quantity));
+  const safeQty = Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+  return tier === "team"
+    ? 5 * safeQty
+    : tier === "pro"
+      ? safeQty
+      : 50 * safeQty;
+}
+
+function parsePositiveQuantity(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Math.floor(Number(value));
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : null;
+}
+
 async function mintLicenceRecord(
   env: WorkerEnv,
   params: {
     existingLicenceId?: string;
     tier: PaidTier;
+    quantity?: number;
+    seatsOverride?: number;
     holderEmail: string;
     holderOrg?: string;
     stripeSessionId?: string;
@@ -356,6 +374,10 @@ async function mintLicenceRecord(
   }
   const keyId = (env.LICENCE_KEY_ID || "dev-1").trim();
   const plan = PLAN_CATALOG[params.tier];
+  const seats =
+    params.seatsOverride !== undefined && Number.isFinite(params.seatsOverride) && params.seatsOverride >= 1
+      ? Math.floor(params.seatsOverride)
+      : computeSeatsForTier(params.tier, params.quantity ?? 1);
   const now = new Date();
   const issuedAt = now.toISOString().replace(/\.\d{3}Z$/, "Z");
   const expiresAt = params.expiresAtIso || addOneYearIso(now);
@@ -371,7 +393,7 @@ async function mintLicenceRecord(
     tier: plan.tier,
     holder_email: params.holderEmail.trim(),
     ...(params.holderOrg ? { holder_org: params.holderOrg.trim() } : {}),
-    seats: plan.seats,
+    seats,
     issued_at: issuedAt,
     expires_at: expiresAt,
     features: [...plan.features],
@@ -411,14 +433,38 @@ interface StripeSessionObj {
   customer_details?: { email?: string | null; name?: string | null } | null;
   subscription?:
     | string
-    | { id: string; current_period_end?: number; status?: string; metadata?: Record<string, string> }
+    | {
+        id: string;
+        current_period_end?: number;
+        status?: string;
+        metadata?: Record<string, string>;
+        items?: {
+          data?: Array<{
+            quantity?: number | null;
+            price?: { id?: string; unit_amount?: number };
+          }>;
+        };
+      }
     | null;
   metadata?: Record<string, string> | null;
   line_items?: {
     data?: Array<{
+      quantity?: number | null;
       price?: { id?: string; unit_amount?: number };
     }>;
   };
+}
+
+function extractQuantityFromSession(session: StripeSessionObj): number | null {
+  const fromLineItem = parsePositiveQuantity(session.line_items?.data?.[0]?.quantity);
+  if (fromLineItem !== null) return fromLineItem;
+
+  if (typeof session.subscription === "object" && session.subscription !== null) {
+    const fromSub = parsePositiveQuantity(session.subscription.items?.data?.[0]?.quantity);
+    if (fromSub !== null) return fromSub;
+  }
+
+  return parsePositiveQuantity(session.metadata?.quantity);
 }
 
 function inferTierFromSession(session: StripeSessionObj, env: WorkerEnv): PaidTier {
@@ -494,27 +540,57 @@ async function fulfillCheckoutSession(
     return existing;
   }
 
-  const { customerId, subscriptionId, expiresAtIso, email, org } = extractSessionIds(session);
-  let resolvedExpires = expiresAtIso;
-  if (!resolvedExpires && subscriptionId && resolveStripeKey(env)) {
+  let enrichedSession = session;
+  if (!enrichedSession.line_items?.data?.length && resolveStripeKey(env)) {
     try {
-      const sub = await stripeRequest<{ current_period_end?: number }>(
+      const fetched = await stripeRequest<StripeSessionObj>(
+        env,
+        "GET",
+        `/v1/checkout/sessions/${encodeURIComponent(session.id)}?expand[]=line_items&expand[]=subscription`,
+      );
+      if (fetched && fetched.id) {
+        enrichedSession = {
+          ...session,
+          ...fetched,
+          line_items: fetched.line_items ?? session.line_items,
+          subscription: fetched.subscription ?? session.subscription,
+        };
+      }
+    } catch {
+      // Fall back to inline webhook fields if Stripe expand lookup is unavailable.
+    }
+  }
+
+  const { customerId, subscriptionId, expiresAtIso, email, org } =
+    extractSessionIds(enrichedSession);
+  let resolvedExpires = expiresAtIso;
+  let resolvedQuantity = extractQuantityFromSession(enrichedSession);
+
+  if ((!resolvedExpires || resolvedQuantity === null) && subscriptionId && resolveStripeKey(env)) {
+    try {
+      const sub = await stripeRequest<StripeSubscriptionObj>(
         env,
         "GET",
         `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
       );
-      resolvedExpires = unixToIso(sub.current_period_end) ?? undefined;
+      if (!resolvedExpires) {
+        resolvedExpires = unixToIso(sub.current_period_end) ?? undefined;
+      }
+      if (resolvedQuantity === null) {
+        resolvedQuantity = extractQuantityFromSubscription(sub);
+      }
     } catch {
-      // Fall back to 1-year expiry from issuance when subscription lookup is unavailable.
+      // Fall back to 1-year expiry / default quantity when subscription lookup is unavailable.
     }
   }
 
-  const tier = inferTierFromSession(session, env);
+  const tier = inferTierFromSession(enrichedSession, env);
   const record = await mintLicenceRecord(env, {
     tier,
+    quantity: resolvedQuantity ?? 1,
     holderEmail: email,
     holderOrg: org,
-    stripeSessionId: session.id,
+    stripeSessionId: enrichedSession.id,
     stripeSubscriptionId: subscriptionId,
     stripeCustomerId: customerId,
     expiresAtIso: resolvedExpires,
@@ -532,9 +608,14 @@ interface StripeSubscriptionObj {
   metadata?: Record<string, string> | null;
   items?: {
     data?: Array<{
+      quantity?: number | null;
       price?: { id?: string; unit_amount?: number };
     }>;
   };
+}
+
+function extractQuantityFromSubscription(sub: StripeSubscriptionObj): number | null {
+  return parsePositiveQuantity(sub.items?.data?.[0]?.quantity);
 }
 
 function inferTierFromSubscription(sub: StripeSubscriptionObj, env: WorkerEnv): PaidTier | null {
@@ -597,15 +678,23 @@ async function handleCheckoutRoute(request: Request, env: WorkerEnv): Promise<Re
       ? body.cancel_url.trim()
       : `${baseUrl}/#pricing`;
 
+  const requestedQty = parsePositiveQuantity(body.quantity) ?? 1;
+  const quantity = tier === "team" ? Math.min(9, requestedQty) : requestedQty;
+
   const params: Record<string, string> = {
     mode: "subscription",
     "line_items[0][price]": priceId,
-    "line_items[0][quantity]": "1",
+    "line_items[0][quantity]": String(quantity),
     success_url: successUrl,
     cancel_url: cancelUrl,
     "metadata[tier]": tier,
     "subscription_data[metadata][tier]": tier,
   };
+  if (tier === "team") {
+    params["line_items[0][adjustable_quantity][enabled]"] = "true";
+    params["line_items[0][adjustable_quantity][minimum]"] = "1";
+    params["line_items[0][adjustable_quantity][maximum]"] = "9";
+  }
   if (typeof body.email === "string" && body.email.trim()) {
     params.customer_email = body.email.trim();
     params["metadata[holder_email]"] = body.email.trim();
@@ -628,8 +717,9 @@ async function handleCheckoutRoute(request: Request, env: WorkerEnv): Promise<Re
     session_id: session.id,
     checkout_url: session.url ?? null,
     tier,
-    annual_price_gbp: PLAN_CATALOG[tier].annualPriceGbp,
-    seats: PLAN_CATALOG[tier].seats,
+    quantity,
+    annual_price_gbp: PLAN_CATALOG[tier].annualPriceGbp * quantity,
+    seats: computeSeatsForTier(tier, quantity),
   });
 }
 
@@ -709,12 +799,45 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
       (await repo.findBySubscriptionId(sub.id)) ||
       (custId ? await repo.findByCustomerId(custId) : null);
     if (existing) {
-      existing.stripe_subscription_id = sub.id;
-      if (custId) existing.stripe_customer_id = custId;
-      existing.updated_at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-      await repo.saveRecord(existing);
-      licenceId = existing.licence_id;
-      outcomeStatus = "linked";
+      const subTier = inferTierFromSubscription(sub, env) ?? existing.tier;
+      const subQty = extractQuantityFromSubscription(sub);
+      const expectedSeats =
+        subQty !== null
+          ? computeSeatsForTier(subTier, subQty)
+          : subTier === existing.tier
+            ? existing.claims.seats
+            : computeSeatsForTier(subTier, 1);
+      const newExpires = unixToIso(sub.current_period_end) ?? existing.claims.expires_at;
+
+      if (
+        subTier !== existing.tier ||
+        expectedSeats !== existing.claims.seats ||
+        newExpires !== existing.claims.expires_at
+      ) {
+        const refreshed = await mintLicenceRecord(env, {
+          existingLicenceId: existing.licence_id,
+          tier: subTier,
+          seatsOverride: expectedSeats,
+          holderEmail: existing.holder_email,
+          holderOrg: existing.holder_org,
+          stripeSessionId: existing.stripe_session_id,
+          stripeSubscriptionId: sub.id,
+          stripeCustomerId: custId || existing.stripe_customer_id,
+          expiresAtIso: newExpires,
+          status: existing.status,
+        });
+        refreshed.created_at = existing.created_at;
+        await repo.saveRecord(refreshed);
+        licenceId = refreshed.licence_id;
+        outcomeStatus = "linked_and_synced";
+      } else {
+        existing.stripe_subscription_id = sub.id;
+        if (custId) existing.stripe_customer_id = custId;
+        existing.updated_at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+        await repo.saveRecord(existing);
+        licenceId = existing.licence_id;
+        outcomeStatus = "linked";
+      }
     } else {
       outcomeStatus = "recorded_pending_checkout";
     }
@@ -729,6 +852,13 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
       const subStatus = String(sub.status ?? "active").toLowerCase();
       const newTier = inferTierFromSubscription(sub, env) ?? existing.tier;
       const newExpires = unixToIso(sub.current_period_end) ?? existing.claims.expires_at;
+      const subQty = extractQuantityFromSubscription(sub);
+      const effectiveSeats =
+        subQty !== null
+          ? computeSeatsForTier(newTier, subQty)
+          : newTier === existing.tier
+            ? existing.claims.seats
+            : computeSeatsForTier(newTier, 1);
 
       if (subStatus === "canceled" || subStatus === "unpaid" || subStatus === "incomplete_expired") {
         existing.status = "canceled";
@@ -745,6 +875,7 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
         const refreshed = await mintLicenceRecord(env, {
           existingLicenceId: existing.licence_id,
           tier: newTier,
+          seatsOverride: effectiveSeats,
           holderEmail: existing.holder_email,
           holderOrg: existing.holder_org,
           stripeSessionId: existing.stripe_session_id,
@@ -785,9 +916,23 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
     const inv = obj as {
       subscription?: string | null;
       customer?: string | null;
-      lines?: { data?: Array<{ period?: { end?: number } }> };
+      parent?: { subscription_details?: { subscription?: string | null } };
+      lines?: {
+        data?: Array<{
+          quantity?: number | null;
+          proration?: boolean;
+          period?: { end?: number };
+          subscription?: string | null;
+        }>;
+      };
     };
-    const subId = typeof inv.subscription === "string" ? inv.subscription : undefined;
+    const subId =
+      (typeof inv.subscription === "string" && inv.subscription) ||
+      (typeof inv.parent?.subscription_details?.subscription === "string" &&
+        inv.parent.subscription_details.subscription) ||
+      (typeof inv.lines?.data?.[0]?.subscription === "string" &&
+        inv.lines.data[0].subscription) ||
+      undefined;
     const custId = typeof inv.customer === "string" ? inv.customer : undefined;
     const existing =
       (subId ? await repo.findBySubscriptionId(subId) : null) ||
@@ -795,10 +940,40 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
 
     if (existing) {
       const periodEnd = inv.lines?.data?.[0]?.period?.end;
-      const newExpires = unixToIso(periodEnd) ?? addOneYearIso(new Date());
+      let newExpires = unixToIso(periodEnd) ?? addOneYearIso(new Date());
+      let renewedTier: PaidTier = existing.tier;
+      let resolvedQty: number | null = null;
+
+      if (subId && resolveStripeKey(env)) {
+        try {
+          const sub = await stripeRequest<StripeSubscriptionObj>(
+            env,
+            "GET",
+            `/v1/subscriptions/${encodeURIComponent(subId)}`,
+          );
+          renewedTier = inferTierFromSubscription(sub, env) ?? renewedTier;
+          resolvedQty = extractQuantityFromSubscription(sub);
+          const subExpires = unixToIso(sub.current_period_end);
+          if (subExpires) newExpires = subExpires;
+        } catch {
+          // Fall back to invoice line items / existing seat count when subscription lookup is unavailable.
+        }
+      }
+
+      if (resolvedQty === null && inv.lines?.data?.length) {
+        const nonProration = inv.lines.data.find((l) => !l.proration && parsePositiveQuantity(l.quantity) !== null);
+        resolvedQty = parsePositiveQuantity(nonProration?.quantity ?? inv.lines.data[0]?.quantity);
+      }
+
+      const effectiveSeats =
+        resolvedQty !== null
+          ? computeSeatsForTier(renewedTier, resolvedQty)
+          : existing.claims.seats;
+
       const renewed = await mintLicenceRecord(env, {
         existingLicenceId: existing.licence_id,
-        tier: existing.tier,
+        tier: renewedTier,
+        seatsOverride: effectiveSeats,
         holderEmail: existing.holder_email,
         holderOrg: existing.holder_org,
         stripeSessionId: existing.stripe_session_id,
@@ -1038,16 +1213,16 @@ async function handleClaimPage(url: URL, env: WorkerEnv): Promise<Response> {
     </div>
     <h2>Offline Licence Token</h2>
     <pre class="key-box" id="licence-key">${escapeHtml(keyText)}</pre>
-    <h2>Download Signed Bifolio 0.1.1 Binaries</h2>
+    <h2>Download Signed Bifolio 0.2.0 Binaries</h2>
     <div class="dl-grid">
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-aarch64-apple-darwin.tar.gz">macOS (Apple Silicon)<span class="dl-sub">Notarised tar.gz</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-apple-darwin.tar.gz">macOS (Intel x64)<span class="dl-sub">Notarised tar.gz</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-pc-windows-msvc.zip">Windows (x64)<span class="dl-sub">Signed zip</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-x86_64-unknown-linux-musl.tar.gz">Linux (x64 musl)<span class="dl-sub">Static binary</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-v0.1.1-aarch64-unknown-linux-musl.tar.gz">Linux (arm64 musl)<span class="dl-sub">Static binary</span></a>
-      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/bifolio-vscode-v0.1.1.vsix">VS Code Extension<span class="dl-sub">bifolio-vscode-v0.1.1.vsix</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-aarch64-apple-darwin.tar.gz">macOS (Apple Silicon)<span class="dl-sub">Notarised tar.gz</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-x86_64-apple-darwin.tar.gz">macOS (Intel x64)<span class="dl-sub">Notarised tar.gz</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-x86_64-pc-windows-msvc.zip">Windows (x64)<span class="dl-sub">Signed zip</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-x86_64-unknown-linux-musl.tar.gz">Linux (x64 musl)<span class="dl-sub">Static binary</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-v0.2.0-aarch64-unknown-linux-musl.tar.gz">Linux (arm64 musl)<span class="dl-sub">Static binary</span></a>
+      <a class="dl-btn" href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/bifolio-vscode-v0.2.0.vsix">VS Code Extension<span class="dl-sub">bifolio-vscode-v0.2.0.vsix</span></a>
     </div>
-    <p><a href="https://github.com/Huckcity/bifolio/releases/download/v0.1.1/SHA256SUMS.txt">Verify SHA256SUMS.txt</a> · <a href="https://github.com/Huckcity/bifolio/releases/tag/v0.1.1">All release assets</a></p>
+    <p><a href="https://github.com/Huckcity/bifolio/releases/download/v0.2.0/SHA256SUMS.txt">Verify SHA256SUMS.txt</a> · <a href="https://github.com/Huckcity/bifolio/releases/latest">All release assets</a></p>
     <h2>Activate in Bifolio CLI</h2>
     <pre class="key-box">bifolio licence verify "${escapeHtml(keyText)}" --json</pre>
     <p>Manage billing or cancel anytime in the <a href="${escapeHtml(portalUrl)}">Stripe Customer Portal</a>. Issued by ALGD LTD (company number NI744090).</p>

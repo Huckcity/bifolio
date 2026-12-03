@@ -1,6 +1,6 @@
 # Bifolio Reference Manual
 
-**Version:** `0.1.0`  
+**Version:** `0.2.0`  
 **Publisher:** ALGD LTD (Company No. `NI744090`)  
 **Frozen CLI Contract:** [docs/CLI_CONTRACT.md](./CLI_CONTRACT.md)
 
@@ -44,13 +44,21 @@ Bifolio commercial licences are offline-verifiable dot-delimited Ed25519 tokens:
 
 The Ed25519 signature is computed over the exact ASCII bytes of `<base64url-no-pad(JSON claims)>`. Verification requires zero network calls.
 
-### Environment Variables
+### Licence Discovery Precedence & Environment Variables
+
+`bifolio` loads offline Ed25519 licence keys in strict precedence order:
+
+1. `--licence <key-or-file>` global CLI flag (accepts a `BFL1.*` token or a path to a key file)
+2. `BIFOLIO_LICENCE_KEY` environment variable
+3. `~/.config/bifolio/licence.key` file
+
+Release binaries trust only the embedded production Ed25519 key (`prod-2026-1`); the `dev-1` test key is excluded from `--release` builds unless compiled explicitly with `--features bench-key` for local benchmarks.
 
 | Variable | Consumer | Purpose |
 |---|---|---|
-| `BIFOLIO_LICENCE_KEY` | `bifolio licence status`, GitHub Action, VS Code extension | Active Ed25519 offline licence token (`BFL1.*`) |
-| `BIFOLIO_LICENCE_PUBLIC_KEYS` | `bifolio-licence` (`Ed25519LicenceVerifier::from_env`) | Optional rotated public verifying keys formatted as `key_id=hex,key_id2=hex2` |
-| `BIFOLIO_REVOCATIONS_JSON` | `bifolio-licence` (`Ed25519LicenceVerifier::from_env`) | Optional offline JSON revocation list |
+| `BIFOLIO_LICENCE_KEY` | `bifolio` CLI (Pro+ commands & `licence status`), GitHub Action, VS Code extension | Active Ed25519 offline licence token (`BFL1.*`) |
+| `BIFOLIO_LICENCE_PUBLIC_KEYS` | `bifolio-licence` (`Ed25519LicenceVerifier::from_env`, server/SDK only) | Optional rotated public verifying keys formatted as `key_id=hex,key_id2=hex2` |
+| `BIFOLIO_REVOCATIONS_JSON` | `bifolio-licence` (`Ed25519LicenceVerifier::from_env`, server/SDK only) | Optional offline JSON revocation list |
 
 ### Licence Verification Commands
 
@@ -61,8 +69,13 @@ bifolio licence verify "BFL1.<payload>.<sig>" --json
 # Verify against a specific RFC 3339 timestamp (useful for deterministic CI tests)
 bifolio licence verify "BFL1.<payload>.<sig>" --now 2026-12-03T13:00:00Z --json
 
-# Check active environment licence (reads BIFOLIO_LICENCE_KEY or --key; exit code 0 when missing -> Free tier)
+# Check active licence (checks --key -> --licence -> BIFOLIO_LICENCE_KEY -> ~/.config/bifolio/licence.key)
 export BIFOLIO_LICENCE_KEY="BFL1.<payload>.<sig>"
+bifolio licence status --json
+
+# Or store your key once in ~/.config/bifolio/licence.key
+mkdir -p ~/.config/bifolio && chmod 700 ~/.config/bifolio
+printf '%s\n' "BFL1.<payload>.<sig>" > ~/.config/bifolio/licence.key && chmod 600 ~/.config/bifolio/licence.key
 bifolio licence status --json
 ```
 
@@ -114,6 +127,10 @@ Example JSON output for a valid Pro licence:
   - `0`: Success (or batch evaluation completed; check per-item `ok` / `report.passed` in JSON output).
   - `1`: CLI usage error, I/O error, parse failure, or internal error.
   - `2`: Verification gate failure (`bifolio lqa <file>` detected Critical/Error issues; `bifolio licence verify` rejected key).
+  - `3`: Licence / tier gate required (Pro+ command invoked without a valid Pro/Team/Site offline Ed25519 key). Stderr explains how to supply a key (`--licence <key-or-file>`, `BIFOLIO_LICENCE_KEY`, `~/.config/bifolio/licence.key`) and links `https://bifolio.io/#pricing`; `--json` also emits a structured JSON error payload on `stdout`.
+- **CLI Tier Matrix (`v0.2.0+`):**
+  - **Free (no licence required):** `inspect`, `extract`, `reconstruct`, `roundtrip`, `segment`, `srx-export`, `icu-parse`, `icu-plural`, `ftl-parse`, single-file `lqa` (without `--sarif` or `--batch`), `licence verify`, `licence status`, `--version`, `--help`.
+  - **Pro+ (`Pro Seat — £290/yr`, Team, or Site):** `tm-import`, `tm-export`, `tm-query`, `tm-analyze`, `lqa --sarif`, `lqa --batch`, `migrate`, `diff`, `align`, `review-pack`, `sync-plan`, `pipeline`.
 - **`--format` values (case-insensitive):** `auto` (default, inferred from extension/content), `xliff2` / `xliff21`, `xliff20`, `xliff12`, `sdlxliff`, `mqxliff`, `po`, `pot`, `ftl`, `android`, `strings`, `xcstrings`, `json`, `i18next`, `arb`, `yaml`, `properties`, `tmx`, `tbx`.
 - **Stdout vs. Stderr:** When `--json` is passed, `stdout` emits only a single valid JSON object. Diagnostics go strictly to `stderr`.
 

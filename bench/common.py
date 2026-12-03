@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import shutil
@@ -93,17 +94,87 @@ def run_xmllint(args: list[str], timeout: int = 30) -> tuple[bool, str]:
         return False, str(exc)
 
 
+_NODE_SIGN_SCRIPT = r"""
+const crypto = require('crypto');
+const args = JSON.parse(process.argv[1]);
+const pkcs8Prefix = Buffer.from('302e020100300506032b657004220420', 'hex');
+const keyDer = Buffer.concat([pkcs8Prefix, Buffer.from(args.seed_hex, 'hex')]);
+const privKey = crypto.createPrivateKey({ key: keyDer, format: 'der', type: 'pkcs8' });
+const payloadB64 = Buffer.from(JSON.stringify(args.claims), 'utf8').toString('base64url');
+const sig = crypto.sign(null, Buffer.from(payloadB64, 'utf8'), privKey);
+const sigB64 = sig.toString('base64url');
+process.stdout.write(`BFL1.${payloadB64}.${sigB64}`);
+"""
+
+_BENCH_DEV_PRO_TOKEN: str | None = None
+
+
+def mint_dev_pro_token() -> str:
+    """Mint a short-lived `dev-1` Pro Ed25519 token using the public test seed.
+
+    Only accepted by binaries compiled with `--features bench-key` (or debug builds);
+    normal `--release` production binaries reject `dev-1` with InvalidSignature.
+    """
+    now = dt.datetime.now(dt.timezone.utc)
+    issued = (now - dt.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = (now + dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    claims = {
+        "licence_id": "BFL-2026-BENCH-001",
+        "tier": "pro",
+        "holder_email": "bench@bifolio.local",
+        "holder_org": "Bifolio Benchmark Harness",
+        "seats": 1,
+        "issued_at": issued,
+        "expires_at": expires,
+        "features": [
+            "single_file_cli",
+            "wasm_studio_free",
+            "unlimited_segments",
+            "tm",
+            "lqa",
+            "migration",
+        ],
+        "key_id": "dev-1",
+    }
+    payload = json.dumps({"seed_hex": "00" * 32, "claims": claims})
+    res = subprocess.run(
+        ["node", "-e", _NODE_SIGN_SCRIPT, payload],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=True,
+    )
+    return res.stdout.strip()
+
+
+def get_bench_dev_pro_token() -> str:
+    global _BENCH_DEV_PRO_TOKEN
+    if _BENCH_DEV_PRO_TOKEN is None:
+        _BENCH_DEV_PRO_TOKEN = mint_dev_pro_token()
+    return _BENCH_DEV_PRO_TOKEN
+
+
 def run_bifolio(
     bin_path: Path,
     args: list[str],
     stdin_text: str | None = None,
     timeout: int = 120,
+    env: dict[str, str] | None = None,
+    with_bench_licence: bool = True,
 ) -> tuple[int, str, str, float]:
+    run_env = env.copy() if env is not None else os.environ.copy()
+    if with_bench_licence:
+        if not run_env.get("BIFOLIO_LICENCE_KEY"):
+            run_env["BIFOLIO_LICENCE_KEY"] = get_bench_dev_pro_token()
+    elif env is None:
+        run_env.pop("BIFOLIO_LICENCE_KEY", None)
+
     t0 = time.perf_counter()
     try:
         res = subprocess.run(
             [str(bin_path), *args],
             input=stdin_text,
+            env=run_env,
             capture_output=True,
             text=True,
             timeout=timeout,
