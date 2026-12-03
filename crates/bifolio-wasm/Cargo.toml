@@ -13,6 +13,13 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 bifolio-core = { workspace = true }
+bifolio-format = { workspace = true }
+bifolio-icu = { workspace = true }
+bifolio-lqa = { workspace = true }
+bifolio-srx = { workspace = true }
+quick-xml = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 wasm-bindgen = { workspace = true }
 
 [lints]

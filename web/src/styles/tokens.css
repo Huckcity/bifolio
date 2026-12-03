@@ -1,0 +1,47 @@
+/* Bifolio Editorial Codex Design Tokens
+ * Grounded in bilingual proof sheets, Swiss typographic grids, and archival paper.
+ * Every text token is verified >= 4.5:1 WCAG AA; functional borders >= 3.0:1.
+ */
+
+:root {
+  /* Surfaces */
+  --paper: #F8F5EE;
+  --vellum: #FCFBF7;
+  --ledger: #EFECE3;
+  --white: #FFFFFF;
+
+  /* Ink */
+  --ink: #181A1F;
+  --ink-muted: #4A4F5A;
+
+  /* Editorial accents */
+  --vermilion: #A83222;
+  --vermilion-hover: #8C2619;
+  --vermilion-soft: #F6E6E3;
+
+  --indigo: #243B53;
+  --indigo-soft: #E8EEF4;
+
+  --moss: #1E5631;
+  --moss-soft: #E5F0E8;
+
+  --amber-ink: #7A4800;
+  --amber-soft: #F7EEDB;
+
+  /* Hairlines & functional borders */
+  --border-strong: #6F747D;
+  --border-subtle: #D6D1C4;
+  --rule-ink: #181A1F;
+
+  /* Typography */
+  --font-serif: "Newsreader", Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Layout */
+  --container-max: 1260px;
+  --gutter: 24px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --focus-ring: 0 0 0 2px var(--paper), 0 0 0 4px var(--vermilion);
+}
