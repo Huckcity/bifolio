@@ -381,7 +381,7 @@ def main() -> int:
         fixture_files = sorted(fjs_dir.glob("*.ftl")) + sorted(frs_dir.glob("*.ftl"))
 
         ftl_batch_lines = [
-            json.dumps({"id": f"{p.parent.parent.parent.name}/{p.name}", "path": str(p)})
+            json.dumps({"id": str(p.relative_to(CORPUS_DIR / "fluent-fixtures")), "path": str(p)})
             for p in fixture_files
         ]
         ftl_jsonl_text = "\n".join(ftl_batch_lines) + "\n"
