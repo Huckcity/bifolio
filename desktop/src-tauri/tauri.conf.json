@@ -1,0 +1,122 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Bifolio",
+  "version": "0.3.0",
+  "identifier": "io.bifolio.desktop",
+  "build": {
+    "beforeDevCommand": "npm --prefix ui run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm --prefix ui run build",
+    "frontendDist": "../ui/dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Bifolio — Localization Workbench",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 1000,
+        "minHeight": 680,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "Local-first CAT, SQLite Translation Memory, and 44-rule LQA workbench.",
+    "longDescription": "Bifolio is a native, offline localization workbench for editing XLIFF 2.1/1.2, Trados SDLXLIFF, memoQ MQXLIFF, Gettext PO/POT, Mozilla Fluent FTL, TMX 1.4b, and TBX v3 files with embedded SQLite fuzzy translation memory and 44-rule deterministic LQA.",
+    "copyright": "Copyright (c) 2026 ALGD LTD",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["xlf", "xliff"],
+        "name": "XLIFF Localization Document",
+        "description": "OASIS XLIFF 1.2 / 2.0 / 2.1 Bilingual Interchange File",
+        "mimeType": "application/xliff+xml",
+        "role": "Editor"
+      },
+      {
+        "ext": ["sdlxliff"],
+        "name": "Trados SDLXLIFF Document",
+        "description": "RWS Trados Studio Bilingual SDLXLIFF File",
+        "mimeType": "application/x-sdlxliff+xml",
+        "role": "Editor"
+      },
+      {
+        "ext": ["mqxliff"],
+        "name": "memoQ MQXLIFF Document",
+        "description": "memoQ Bilingual MQXLIFF File",
+        "mimeType": "application/x-mqxliff+xml",
+        "role": "Editor"
+      },
+      {
+        "ext": ["po", "pot"],
+        "name": "GNU Gettext Translation Catalog",
+        "description": "GNU Gettext Portable Object (.po / .pot)",
+        "mimeType": "text/x-gettext-translation",
+        "role": "Editor"
+      },
+      {
+        "ext": ["ftl"],
+        "name": "Mozilla Fluent Localization File",
+        "description": "Mozilla Fluent Translation List (.ftl)",
+        "mimeType": "text/x-fluent",
+        "role": "Editor"
+      },
+      {
+        "ext": ["tmx"],
+        "name": "Translation Memory eXchange",
+        "description": "LISA TMX 1.4b Translation Memory File",
+        "mimeType": "application/x-tmx+xml",
+        "role": "Editor"
+      },
+      {
+        "ext": ["tbx"],
+        "name": "TermBase eXchange Glossary",
+        "description": "ISO 30042 TBX v3 Terminology File",
+        "mimeType": "application/x-tbx+xml",
+        "role": "Editor"
+      }
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "hardenedRuntime": true
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine"
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "libayatana-appindicator3-1",
+          "librsvg2-2"
+        ]
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
+  }
+}
