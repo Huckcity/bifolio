@@ -13,10 +13,8 @@ use bifolio_core::{
     Result, RichText, Segment, SegmentState, Segmenter, SourceFormat, TmQuery, TmStore,
     TranslationUnit,
 };
-use bifolio_format::{
-    MultiFormatCodec, emit_tmx_units, parse_ftl_summary, parse_tbx_glossary, parse_tmx_units,
-};
-use bifolio_icu::DefaultIcuEngine;
+use bifolio_format::{MultiFormatCodec, emit_tmx_units, parse_tbx_glossary, parse_tmx_units};
+use bifolio_icu::{DefaultIcuEngine, parse_ftl_summary};
 use bifolio_licence::Ed25519LicenceVerifier;
 use bifolio_lqa::DefaultLqaChecker;
 use bifolio_srx::SrxSegmenter;
@@ -547,7 +545,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     let ordinal = req.kind.eq_ignore_ascii_case("ordinal");
                     let cases = eval_plural_values(&icu, &loc, ordinal, &req.values)?;
                     results.push(serde_json::json!({
-                        "locale": loc.canonical(),
+                        "locale": req.locale,
                         "kind": if ordinal { "ordinal" } else { "cardinal" },
                         "cases": cases
                     }));
@@ -1189,10 +1187,7 @@ fn eval_plural_values(
             serde_json::Value::Number(n) => n.to_string(),
             other => other.to_string(),
         };
-        let num = raw_str.parse::<f64>().map_err(|_| {
-            BifolioError::InvalidArgument(format!("invalid numeric operand '{raw_str}'"))
-        })?;
-        let cat = icu.plural_category(locale, num, ordinal)?;
+        let cat = icu.plural_category_str(locale, &raw_str, ordinal)?;
         out.push(serde_json::json!({
             "n": raw_str,
             "category": cat.as_str()

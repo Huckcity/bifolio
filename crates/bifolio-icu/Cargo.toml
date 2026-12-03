@@ -11,6 +11,7 @@ rust-version.workspace = true
 [dependencies]
 bifolio-core = { workspace = true }
 regex = { workspace = true }
+serde = { workspace = true }
 
 [lints]
 workspace = true
