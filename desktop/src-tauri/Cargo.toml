@@ -1,0 +1,55 @@
+[workspace]
+
+[package]
+name = "bifolio-desktop"
+version = "0.3.0"
+description = "Bifolio Native Desktop Localization Workbench (CAT, SQLite TM, TBX, 44-Rule LQA)"
+authors = ["ALGD LTD <support@bifolio.io>"]
+edition = "2024"
+license = "LicenseRef-Bifolio-Commercial"
+repository = "https://github.com/Huckcity/bifolio"
+rust-version = "1.85"
+
+[lib]
+name = "bifolio_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+
+bifolio-core = { path = "../../crates/bifolio-core" }
+bifolio-format = { path = "../../crates/bifolio-format" }
+bifolio-srx = { path = "../../crates/bifolio-srx" }
+bifolio-icu = { path = "../../crates/bifolio-icu" }
+bifolio-tm = { path = "../../crates/bifolio-tm" }
+bifolio-lqa = { path = "../../crates/bifolio-lqa" }
+bifolio-sync = { path = "../../crates/bifolio-sync" }
+bifolio-licence = { path = "../../crates/bifolio-licence" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

@@ -1,0 +1,48 @@
+/* Bifolio Bilingual Codex Design Tokens — Native Desktop Workbench
+ * Archival paper (#F8F5EE), ledger ink (#181A1F), editorial vermilion (#B83B2A / #A83222),
+ * structural folio indigo (#2B4162 / #243B53), and pass green (#1F6E4A / #1E5631).
+ */
+
+:root {
+  /* Surfaces */
+  --paper: #F8F5EE;
+  --vellum: #FCFBF7;
+  --ledger: #EFECE3;
+  --white: #FFFFFF;
+
+  /* Ink */
+  --ink: #181A1F;
+  --ink-muted: #4A4F5A;
+
+  /* Editorial accents */
+  --vermilion-brand: #B83B2A;
+  --vermilion: #A83222;
+  --vermilion-hover: #8C2619;
+  --vermilion-soft: #F6E6E3;
+
+  --indigo-brand: #2B4162;
+  --indigo: #243B53;
+  --indigo-soft: #E8EEF4;
+
+  --moss-brand: #1F6E4A;
+  --moss: #1E5631;
+  --moss-soft: #E5F0E8;
+
+  --amber-ink: #7A4800;
+  --amber-soft: #F7EEDB;
+
+  /* Hairlines & functional borders */
+  --border-strong: #6F747D;
+  --border-subtle: #D6D1C4;
+  --rule-ink: #181A1F;
+
+  /* Typography */
+  --font-serif: "Newsreader", Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Geometry */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --focus-ring: 0 0 0 2px var(--paper), 0 0 0 4px var(--vermilion);
+}

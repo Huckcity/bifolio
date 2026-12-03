@@ -1,0 +1,7 @@
+# Tauri generated schemas & Rust target directory
+src-tauri/gen/
+src-tauri/target/
+
+# Frontend dependencies & build outputs
+ui/node_modules/
+ui/dist/
