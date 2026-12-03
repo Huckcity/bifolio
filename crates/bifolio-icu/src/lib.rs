@@ -410,4 +410,24 @@ welcome =
         assert_eq!(opens, closes);
         assert!(opens >= 1);
     }
+
+    #[test]
+    fn fuzz_regressions_fluent_utf8_escape_and_cldr_bounded_exponent() {
+        // Exact 11-byte libFuzzer crash input in fluent.rs::parse_unicode_escape
+        let fuzz_ftl = std::str::from_utf8(b"m={\"\\u\\u\xef\xbb\xbf").expect("valid utf8");
+        let summary = parse_ftl_summary(fuzz_ftl);
+        assert!(!summary.ok);
+
+        // Exact libFuzzer OOM / i32::MIN overflow triggers in cldr::PluralOperands::parse
+        assert!(PluralOperands::parse("1c699990995").is_err());
+        assert!(
+            PluralOperands::parse("-999999999999999999999999999999999999100010c699990995").is_err()
+        );
+        assert!(PluralOperands::parse("1e-2147483648").is_err());
+        assert!(PluralOperands::parse("1e2147483647").is_err());
+        // Legitimate CLDR compact exponents still parse cleanly
+        let valid_compact = PluralOperands::parse("1.2c6").expect("valid compact");
+        assert_eq!(valid_compact.c, 6);
+        assert_eq!(valid_compact.i, 1_200_000);
+    }
 }

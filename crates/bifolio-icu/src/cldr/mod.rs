@@ -117,6 +117,14 @@ impl PluralOperands {
             )));
         }
 
+        // Bound exponents to prevent unbounded memory/CPU DoS and i32::MIN negation overflow.
+        const MAX_ABS_EXPONENT: u32 = 1024;
+        if exp_val.unsigned_abs() > MAX_ABS_EXPONENT {
+            return Err(BifolioError::InvalidArgument(format!(
+                "plural numeric exponent out of supported range in '{raw}'"
+            )));
+        }
+
         // Apply decimal point shift for exponent.
         let (int_str, frac_str, c) = if exp_val == 0 {
             (
@@ -141,7 +149,7 @@ impl PluralOperands {
             let compact = if is_compact_exp { exp_val as u64 } else { 0 };
             (strip_leading_zeros(&int_buf).to_string(), frac_out, compact)
         } else {
-            let shift = (-exp_val) as usize;
+            let shift = exp_val.unsigned_abs() as usize;
             let (int_out, frac_out) = if shift < raw_int.len() {
                 let split_at = raw_int.len() - shift;
                 let mut fbuf = String::with_capacity(shift + raw_frac.len());

@@ -1217,21 +1217,22 @@ impl<'a> FtlParser<'a> {
     }
 
     fn parse_unicode_escape(&mut self, len: usize, esc_pos: usize) -> PResult<char> {
-        if self.pos + len > self.bytes.len() {
+        let Some(hex_bytes) = self.bytes.get(self.pos..self.pos + len) else {
             return Err(ParseErr::new(
                 "E0026",
                 "incomplete unicode escape sequence",
                 esc_pos,
             ));
-        }
-        let hex = &self.src[self.pos..self.pos + len];
-        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        };
+        if !hex_bytes.iter().all(u8::is_ascii_hexdigit) {
             return Err(ParseErr::new(
                 "E0026",
-                format!("invalid unicode escape '{hex}'"),
+                "invalid unicode escape sequence",
                 esc_pos,
             ));
         }
+        let hex = std::str::from_utf8(hex_bytes)
+            .map_err(|_| ParseErr::new("E0026", "invalid unicode escape sequence", esc_pos))?;
         self.pos += len;
         let code = u32::from_str_radix(hex, 16)
             .map_err(|_| ParseErr::new("E0026", "invalid hex value", esc_pos))?;
