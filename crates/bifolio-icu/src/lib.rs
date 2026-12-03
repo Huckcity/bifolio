@@ -1,20 +1,83 @@
-//! ICU MessageFormat 1 & 2, CLDR plural/ordinal, placeholder, and pseudo-l10n engine (Walking Skeleton).
+//! Bifolio ICU MessageFormat 1 & 2, Unicode CLDR 49 cardinal/ordinal plural rules,
+//! Mozilla Fluent 1.0 `.ftl` parser, multi-format placeholder extraction, and
+//! deterministic pseudo-localization / RTL simulation engine.
 
-use std::collections::BTreeMap;
+pub mod cldr;
+pub mod fluent;
+pub mod icu_mf1;
+pub mod icu_mf2;
+pub mod placeholders;
+pub mod pseudo;
 
 use bifolio_core::{
-    BifolioError, IcuEngine, IcuNode, LocaleId, Placeholder, PlaceholderKind, PluralCategory,
-    PseudoConfig, PseudoResult, Result,
+    IcuEngine, IcuNode, LocaleId, Placeholder, PluralCategory, PseudoConfig, PseudoResult, Result,
 };
-use regex::Regex;
 
-/// Walking-skeleton ICU/CLDR engine implementing `bifolio_core::IcuEngine`.
+pub use cldr::{
+    Operand, PluralOperands, eval_ldml_condition, evaluate_plural, plural_categories_for_locale,
+    supported_locales,
+};
+pub use fluent::{
+    FtlAttribute, FtlCallArguments, FtlDiagnostic, FtlEntry, FtlExpression, FtlInlineExpression,
+    FtlMessage, FtlMessageSummary, FtlNamedArgument, FtlParseSummary, FtlPattern,
+    FtlPatternElement, FtlResource, FtlTerm, FtlTermSummary, FtlVariant, FtlVariantKey, parse_ftl,
+    parse_ftl_summary,
+};
+pub use icu_mf1::{extract_icu_placeholders, parse_icu_mf1};
+pub use icu_mf2::{
+    Mf2Ast, Mf2Body, Mf2Expression, Mf2Markup, Mf2MarkupKind, Mf2Operand, Mf2Part, Mf2Variant,
+    looks_like_mf2_complex, parse_mf2, parse_mf2_ast,
+};
+pub use placeholders::extract_all_placeholders;
+pub use pseudo::pseudo_localize as run_pseudo_localize;
+
+/// Production ICU / CLDR 49 / Fluent / Placeholder / Pseudo-L10n engine implementing
+/// `bifolio_core::IcuEngine`.
 #[derive(Debug, Default, Clone)]
 pub struct DefaultIcuEngine;
 
+impl DefaultIcuEngine {
+    /// Evaluate the CLDR 49 cardinal (`ordinal == false`) or ordinal (`ordinal == true`)
+    /// plural category from an exact decimal, scientific (`1e6`), or compact (`1.2c6`) string,
+    /// preserving trailing fraction zeros (`"1"` vs `"1.0"`).
+    pub fn plural_category_str(
+        &self,
+        locale: &LocaleId,
+        value: &str,
+        ordinal: bool,
+    ) -> Result<PluralCategory> {
+        let operands = PluralOperands::parse(value)?;
+        Ok(evaluate_plural(locale, &operands, ordinal))
+    }
+
+    /// Return the CLDR 49 plural categories required by `locale`.
+    pub fn plural_categories(&self, locale: &LocaleId, ordinal: bool) -> Vec<PluralCategory> {
+        plural_categories_for_locale(locale, ordinal)
+    }
+
+    /// Parse a Mozilla Fluent `.ftl` source string into a full `FtlResource` AST.
+    pub fn parse_fluent(&self, source: &str) -> FtlResource {
+        parse_ftl(source)
+    }
+
+    /// Parse a Mozilla Fluent `.ftl` source string into the CLI summary report.
+    pub fn parse_fluent_summary(&self, source: &str) -> FtlParseSummary {
+        parse_ftl_summary(source)
+    }
+
+    /// Parse an ICU MessageFormat 2.0 (MF2) string into its rich `Mf2Ast`.
+    pub fn parse_mf2(&self, input: &str) -> Result<Mf2Ast> {
+        parse_mf2_ast(input)
+    }
+}
+
 impl IcuEngine for DefaultIcuEngine {
     fn parse_icu(&self, input: &str) -> Result<Vec<IcuNode>> {
-        parse_icu_slice(input, 0)
+        if looks_like_mf2_complex(input) {
+            parse_mf2(input)
+        } else {
+            parse_icu_mf1(input)
+        }
     }
 
     fn validate_icu(&self, input: &str) -> Result<()> {
@@ -28,469 +91,323 @@ impl IcuEngine for DefaultIcuEngine {
         value: f64,
         ordinal: bool,
     ) -> Result<PluralCategory> {
-        let abs = value.abs();
-        let is_int = (abs.fract()).abs() < f64::EPSILON;
-        let i = abs.trunc() as u64;
-        let lang = locale.language.as_str();
-
-        if ordinal {
-            return Ok(match lang {
-                "en" => match (i % 10, i % 100) {
-                    (1, n) if n != 11 => PluralCategory::One,
-                    (2, n) if n != 12 => PluralCategory::Two,
-                    (3, n) if n != 13 => PluralCategory::Few,
-                    _ => PluralCategory::Other,
-                },
-                "fr" | "sv" => {
-                    if i == 1 {
-                        PluralCategory::One
-                    } else {
-                        PluralCategory::Other
-                    }
-                }
-                _ => PluralCategory::Other,
-            });
-        }
-
-        let cat = match lang {
-            "ja" | "zh" | "ko" | "vi" | "th" | "id" | "ms" | "tr" => PluralCategory::Other,
-            "fr" | "pt" => {
-                if i == 0 || i == 1 {
-                    PluralCategory::One
-                } else {
-                    PluralCategory::Other
-                }
-            }
-            "ru" | "uk" | "sr" | "hr" | "bs" => {
-                if !is_int {
-                    PluralCategory::Other
-                } else if i % 10 == 1 && i % 100 != 11 {
-                    PluralCategory::One
-                } else if (2..=4).contains(&(i % 10)) && !(12..=14).contains(&(i % 100)) {
-                    PluralCategory::Few
-                } else {
-                    PluralCategory::Many
-                }
-            }
-            "pl" => {
-                if !is_int {
-                    PluralCategory::Other
-                } else if i == 1 {
-                    PluralCategory::One
-                } else if (2..=4).contains(&(i % 10)) && !(12..=14).contains(&(i % 100)) {
-                    PluralCategory::Few
-                } else {
-                    PluralCategory::Many
-                }
-            }
-            "ar" => {
-                if !is_int {
-                    PluralCategory::Other
-                } else if i == 0 {
-                    PluralCategory::Zero
-                } else if i == 1 {
-                    PluralCategory::One
-                } else if i == 2 {
-                    PluralCategory::Two
-                } else if (3..=10).contains(&(i % 100)) {
-                    PluralCategory::Few
-                } else if (11..=99).contains(&(i % 100)) {
-                    PluralCategory::Many
-                } else {
-                    PluralCategory::Other
-                }
-            }
-            "cs" | "sk" => {
-                if is_int && i == 1 {
-                    PluralCategory::One
-                } else if is_int && (2..=4).contains(&i) {
-                    PluralCategory::Few
-                } else if !is_int {
-                    PluralCategory::Many
-                } else {
-                    PluralCategory::Other
-                }
-            }
-            _ => {
-                if is_int && i == 1 {
-                    PluralCategory::One
-                } else {
-                    PluralCategory::Other
-                }
-            }
-        };
-        Ok(cat)
+        let operands = PluralOperands::from_f64(value)?;
+        Ok(evaluate_plural(locale, &operands, ordinal))
     }
 
     fn extract_placeholders(&self, input: &str) -> Vec<Placeholder> {
-        let mut out = Vec::new();
-        let patterns: &[(PlaceholderKind, &str)] = &[
-            (
-                PlaceholderKind::FluentVariable,
-                r"\{\$[A-Za-z_][A-Za-z0-9_-]*\}",
-            ),
-            (
-                PlaceholderKind::DoubleBrace,
-                r"\{\{\s*[A-Za-z_][A-Za-z0-9_.-]*\s*\}\}",
-            ),
-            (
-                PlaceholderKind::DollarBrace,
-                r"\$\{[A-Za-z_][A-Za-z0-9_.-]*\}",
-            ),
-            (
-                PlaceholderKind::PythonNamed,
-                r"%\([A-Za-z_][A-Za-z0-9_]*\)[sdifuxXoeg%]",
-            ),
-            (
-                PlaceholderKind::AndroidPositional,
-                r"%[0-9]+\$[sdifuxXoeg@]",
-            ),
-            (
-                PlaceholderKind::Printf,
-                r"%[+#0\- ]?[0-9]*(?:\.[0-9]+)?(?:ll|l|h)?[sdifuxXoeg@]",
-            ),
-            (
-                PlaceholderKind::IcuNamed,
-                r"\{[A-Za-z_][A-Za-z0-9_]*(?:,\s*(?:number|date|time|plural|select|selectordinal)[^}]*)?\}",
-            ),
-        ];
-
-        for &(kind, pat) in patterns {
-            if let Ok(re) = Regex::new(pat) {
-                for m in re.find_iter(input) {
-                    let span = (m.start(), m.end());
-                    if out
-                        .iter()
-                        .any(|p: &Placeholder| span.0 < p.span.1 && p.span.0 < span.1)
-                    {
-                        continue;
-                    }
-                    let raw = m.as_str().to_string();
-                    let name = extract_name(&raw, kind);
-                    out.push(Placeholder {
-                        raw,
-                        name,
-                        position: None,
-                        kind,
-                        format_spec: None,
-                        span,
-                    });
-                }
-            }
-        }
-        out.sort_by_key(|p| p.span.0);
-        out
+        extract_all_placeholders(input)
     }
 
     fn pseudo_localize(&self, input: &str, config: &PseudoConfig) -> Result<PseudoResult> {
-        let placeholders = if config.preserve_placeholders {
-            self.extract_placeholders(input)
-        } else {
-            Vec::new()
-        };
-
-        let mut out = String::new();
-        if config.brackets {
-            out.push('[');
-        }
-
-        let mut cursor = 0usize;
-        for ph in &placeholders {
-            if ph.span.0 > cursor {
-                out.push_str(&transform_plain(&input[cursor..ph.span.0], config.accented));
-            }
-            out.push_str(&ph.raw);
-            cursor = ph.span.1;
-        }
-        if cursor < input.len() {
-            out.push_str(&transform_plain(&input[cursor..], config.accented));
-        }
-
-        let orig_chars = input.chars().count().max(1);
-        let desired = ((orig_chars as f32) * config.expansion_ratio).ceil() as usize;
-        let cur_chars = out.chars().count();
-        if desired > cur_chars {
-            let pad_needed = desired - cur_chars;
-            for idx in 0..pad_needed {
-                out.push(if idx % 3 == 0 { ' ' } else { '~' });
-            }
-        }
-        if config.brackets {
-            out.push(']');
-        }
-
-        let actual = out.chars().count() as f32 / orig_chars as f32;
-        Ok(PseudoResult {
-            original: input.to_string(),
-            transformed: out,
-            expansion_actual: actual,
-            preserved_placeholders: placeholders,
-        })
+        pseudo::pseudo_localize(input, config)
     }
 }
 
-fn transform_plain(text: &str, accented: bool) -> String {
-    if !accented {
-        return text.to_string();
-    }
-    text.chars()
-        .map(|c| match c {
-            'a' => 'å',
-            'e' => 'é',
-            'i' => 'î',
-            'o' => 'ö',
-            'u' => 'ü',
-            'A' => 'Å',
-            'E' => 'É',
-            'I' => 'Î',
-            'O' => 'Ö',
-            'U' => 'Ü',
-            other => other,
-        })
-        .collect()
-}
-
-fn extract_name(raw: &str, kind: PlaceholderKind) -> Option<String> {
-    match kind {
-        PlaceholderKind::FluentVariable => Some(
-            raw.trim_start_matches("{$")
-                .trim_end_matches('}')
-                .to_string(),
-        ),
-        PlaceholderKind::DoubleBrace => Some(
-            raw.trim_start_matches("{{")
-                .trim_end_matches("}}")
-                .trim()
-                .to_string(),
-        ),
-        PlaceholderKind::DollarBrace => Some(
-            raw.trim_start_matches("${")
-                .trim_end_matches('}')
-                .to_string(),
-        ),
-        PlaceholderKind::IcuNamed => raw
-            .trim_start_matches('{')
-            .trim_end_matches('}')
-            .split(',')
-            .next()
-            .map(|s| s.trim().to_string()),
-        _ => None,
-    }
-}
-
-fn parse_icu_slice(input: &str, base_offset: usize) -> Result<Vec<IcuNode>> {
-    let mut nodes = Vec::new();
-    let mut literal = String::new();
-    let bytes = input.as_bytes();
-    let mut i = 0usize;
-
-    while i < bytes.len() {
-        let ch = input[i..].chars().next().unwrap();
-        match ch {
-            '\'' => {
-                // ICU apostrophe quoting
-                if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
-                    literal.push('\'');
-                    i += 2;
-                } else if i + 1 < bytes.len() && matches!(bytes[i + 1], b'{' | b'}' | b'#' | b'<') {
-                    i += 1;
-                    while i < bytes.len() {
-                        let c = input[i..].chars().next().unwrap();
-                        if c == '\'' {
-                            i += 1;
-                            break;
-                        }
-                        literal.push(c);
-                        i += c.len_utf8();
-                    }
-                } else {
-                    literal.push('\'');
-                    i += 1;
-                }
-            }
-            '{' => {
-                if !literal.is_empty() {
-                    nodes.push(IcuNode::Literal {
-                        value: std::mem::take(&mut literal),
-                    });
-                }
-                let start = i;
-                let end = find_matching_brace(input, start, base_offset)?;
-                let inner = input[start + 1..end].trim();
-                if inner.is_empty() {
-                    return Err(BifolioError::Icu {
-                        message: "empty placeholder '{}'".to_string(),
-                        offset: Some(base_offset + start),
-                    });
-                }
-                nodes.push(parse_icu_arg(inner, base_offset + start + 1)?);
-                i = end + 1;
-            }
-            '}' => {
-                return Err(BifolioError::Icu {
-                    message: "unmatched closing brace '}'".to_string(),
-                    offset: Some(base_offset + i),
-                });
-            }
-            other => {
-                literal.push(other);
-                i += other.len_utf8();
-            }
-        }
-    }
-
-    if !literal.is_empty() {
-        nodes.push(IcuNode::Literal { value: literal });
-    }
-    Ok(nodes)
-}
-
-fn find_matching_brace(input: &str, open_idx: usize, base_offset: usize) -> Result<usize> {
-    let bytes = input.as_bytes();
-    let mut depth = 0usize;
-    let mut i = open_idx;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Ok(i);
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    Err(BifolioError::Icu {
-        message: "unclosed '{' in ICU message".to_string(),
-        offset: Some(base_offset + open_idx),
-    })
-}
-
-fn parse_icu_arg(inner: &str, base_offset: usize) -> Result<IcuNode> {
-    let mut parts = inner.splitn(3, ',');
-    let name = parts.next().unwrap_or("").trim();
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    {
-        return Err(BifolioError::Icu {
-            message: format!("invalid ICU argument name '{name}'"),
-            offset: Some(base_offset),
-        });
-    }
-
-    let Some(arg_type) = parts.next().map(str::trim) else {
-        return Ok(IcuNode::Argument {
-            name: name.to_string(),
-        });
+#[cfg(test)]
+mod tests {
+    use bifolio_core::{
+        IcuEngine, IcuNode, LocaleId, PlaceholderKind, PluralCategory, PseudoConfig,
     };
 
-    let rest = parts.next().map(str::trim).unwrap_or("");
-    match arg_type {
-        "number" => Ok(IcuNode::Number {
-            name: name.to_string(),
-            style: (!rest.is_empty()).then(|| rest.to_string()),
-        }),
-        "date" => Ok(IcuNode::Date {
-            name: name.to_string(),
-            style: (!rest.is_empty()).then(|| rest.to_string()),
-        }),
-        "time" => Ok(IcuNode::Time {
-            name: name.to_string(),
-            style: (!rest.is_empty()).then(|| rest.to_string()),
-        }),
-        "select" => {
-            let options = parse_icu_options(rest, base_offset)?;
-            if !options.contains_key("other") {
-                return Err(BifolioError::Icu {
-                    message: "ICU select missing required 'other' branch".to_string(),
-                    offset: Some(base_offset),
-                });
-            }
-            Ok(IcuNode::Select {
-                name: name.to_string(),
-                options,
-            })
-        }
-        "plural" | "selectordinal" => {
-            let mut body = rest;
-            let mut offset_val = 0i64;
-            if let Some(after_off) = body.strip_prefix("offset:") {
-                let mut split = after_off.splitn(2, char::is_whitespace);
-                let num_s = split.next().unwrap_or("").trim();
-                offset_val = num_s.parse::<i64>().map_err(|_| BifolioError::Icu {
-                    message: format!("invalid plural offset '{num_s}'"),
-                    offset: Some(base_offset),
-                })?;
-                body = split.next().unwrap_or("").trim();
-            }
-            let options = parse_icu_options(body, base_offset)?;
-            if !options.contains_key("other") {
-                return Err(BifolioError::Icu {
-                    message: format!("ICU {arg_type} missing required 'other' branch"),
-                    offset: Some(base_offset),
-                });
-            }
-            Ok(IcuNode::Plural {
-                name: name.to_string(),
-                offset: offset_val,
-                is_ordinal: arg_type == "selectordinal",
-                options,
-            })
-        }
-        other => Err(BifolioError::Icu {
-            message: format!("unsupported ICU argument type '{other}'"),
-            offset: Some(base_offset),
-        }),
-    }
-}
+    use super::*;
 
-fn parse_icu_options(body: &str, base_offset: usize) -> Result<BTreeMap<String, Vec<IcuNode>>> {
-    let mut options = BTreeMap::new();
-    let bytes = body.as_bytes();
-    let mut i = 0usize;
+    #[test]
+    fn cldr_operands_exact_decimal_and_compact() {
+        let op1 = PluralOperands::parse("1").unwrap();
+        assert_eq!(
+            (op1.i, op1.v, op1.w, op1.f, op1.t, op1.c),
+            (1, 0, 0, 0, 0, 0)
+        );
 
-    while i < bytes.len() {
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= bytes.len() {
-            break;
-        }
-        let key_start = i;
-        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'{' {
-            i += 1;
-        }
-        let key = body[key_start..i].trim().to_string();
-        if key.is_empty() {
-            return Err(BifolioError::Icu {
-                message: "expected selector keyword before '{'".to_string(),
-                offset: Some(base_offset + i),
-            });
-        }
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= bytes.len() || bytes[i] != b'{' {
-            return Err(BifolioError::Icu {
-                message: format!("expected '{{' after selector '{key}'"),
-                offset: Some(base_offset + i),
-            });
-        }
-        let end = find_matching_brace(body, i, base_offset)?;
-        let branch_nodes = parse_icu_slice(&body[i + 1..end], base_offset + i + 1)?;
-        options.insert(key, branch_nodes);
-        i = end + 1;
+        let op1_0 = PluralOperands::parse("1.0").unwrap();
+        assert_eq!(
+            (op1_0.i, op1_0.v, op1_0.w, op1_0.f, op1_0.t, op1_0.c),
+            (1, 1, 0, 0, 0, 0)
+        );
+
+        let op_dec = PluralOperands::parse("1.20").unwrap();
+        assert_eq!(
+            (op_dec.i, op_dec.v, op_dec.w, op_dec.f, op_dec.t, op_dec.c),
+            (1, 2, 1, 20, 2, 0)
+        );
+
+        let op_compact = PluralOperands::parse("1.0000001c6").unwrap();
+        assert_eq!(
+            (
+                op_compact.i,
+                op_compact.v,
+                op_compact.w,
+                op_compact.f,
+                op_compact.t,
+                op_compact.c
+            ),
+            (1_000_000, 1, 1, 1, 1, 6)
+        );
+        assert_eq!(op_compact.e(), 6);
+
+        let op_neg_exp = PluralOperands::parse("-2.5e-2").unwrap();
+        assert_eq!(
+            (
+                op_neg_exp.i,
+                op_neg_exp.v,
+                op_neg_exp.w,
+                op_neg_exp.f,
+                op_neg_exp.t,
+                op_neg_exp.c
+            ),
+            (0, 3, 3, 25, 25, 0)
+        );
+
+        // Huge integer (> u128::MAX) still evaluates modulo safely without overflow.
+        let huge = PluralOperands::parse("100000000000000000000000000000000000000000021").unwrap();
+        let ru = LocaleId::parse("ru").unwrap();
+        assert_eq!(evaluate_plural(&ru, &huge, false), PluralCategory::One);
     }
 
-    if options.is_empty() {
-        return Err(BifolioError::Icu {
-            message: "expected at least one selector branch".to_string(),
-            offset: Some(base_offset),
-        });
+    #[test]
+    fn cldr_49_locale_coverage_and_edge_cases() {
+        assert_eq!(supported_locales(false).len(), 225);
+        assert_eq!(supported_locales(true).len(), 109);
+
+        let engine = DefaultIcuEngine;
+        let en = LocaleId::parse("en-US").unwrap();
+        assert_eq!(
+            engine.plural_category_str(&en, "1", false).unwrap(),
+            PluralCategory::One
+        );
+        assert_eq!(
+            engine.plural_category_str(&en, "1.0", false).unwrap(),
+            PluralCategory::Other
+        );
+        assert_eq!(
+            engine.plural_category_str(&en, "21", true).unwrap(),
+            PluralCategory::One
+        );
+        assert_eq!(
+            engine.plural_category_str(&en, "11", true).unwrap(),
+            PluralCategory::Other
+        );
+        assert_eq!(
+            engine.plural_category_str(&en, "22", true).unwrap(),
+            PluralCategory::Two
+        );
+        assert_eq!(
+            engine.plural_category_str(&en, "23", true).unwrap(),
+            PluralCategory::Few
+        );
+
+        let fr = LocaleId::parse("fr").unwrap();
+        assert_eq!(
+            engine.plural_category_str(&fr, "1000000", false).unwrap(),
+            PluralCategory::Many
+        );
+        assert_eq!(
+            engine.plural_category_str(&fr, "1c6", false).unwrap(),
+            PluralCategory::Many
+        );
+        assert_eq!(
+            engine.plural_category_str(&fr, "1c3", false).unwrap(),
+            PluralCategory::Other
+        );
+
+        let ar = LocaleId::parse("ar").unwrap();
+        assert_eq!(
+            engine.plural_categories(&ar, false),
+            vec![
+                PluralCategory::Zero,
+                PluralCategory::One,
+                PluralCategory::Two,
+                PluralCategory::Few,
+                PluralCategory::Many,
+                PluralCategory::Other
+            ]
+        );
+        assert_eq!(
+            engine.plural_category_str(&ar, "3.0", false).unwrap(),
+            PluralCategory::Few
+        );
+        assert_eq!(
+            engine.plural_category_str(&ar, "3.5", false).unwrap(),
+            PluralCategory::Other
+        );
+
+        let pt_pt = LocaleId::parse("pt-PT").unwrap();
+        assert_eq!(
+            engine.plural_category_str(&pt_pt, "0", false).unwrap(),
+            PluralCategory::Other
+        );
+        let pt_br = LocaleId::parse("pt-BR").unwrap();
+        assert_eq!(
+            engine.plural_category_str(&pt_br, "0", false).unwrap(),
+            PluralCategory::One
+        );
+
+        // Dynamic LDML condition evaluation
+        let op = PluralOperands::parse("22").unwrap();
+        assert!(eval_ldml_condition("n % 10 = 2 and n % 100 != 12", &op).unwrap());
     }
-    Ok(options)
+
+    #[test]
+    fn icu_mf1_escaping_tags_and_nesting() {
+        let engine = DefaultIcuEngine;
+        assert!(
+            engine
+                .validate_icu("Quoted braces: '{not_a_placeholder}' but {real_var} is")
+                .is_ok()
+        );
+        let phs =
+            engine.extract_placeholders("Quoted braces: '{not_a_placeholder}' but {real_var} is");
+        let names: Vec<_> = phs.iter().filter_map(|p| p.name.as_deref()).collect();
+        assert_eq!(names, vec!["real_var"]);
+
+        let phs2 =
+            engine.extract_placeholders("Multiple ''quotes'' around ''{escaped}'' and {live}");
+        let names2: Vec<_> = phs2.iter().filter_map(|p| p.name.as_deref()).collect();
+        assert_eq!(names2, vec!["escaped", "live"]);
+
+        let nested = "{gender, select, female {{count, plural, offset:1 =0 {None} one {# cat for {who}} other {# cats}}} other {They}}";
+        let ast = engine.parse_icu(nested).unwrap();
+        assert!(matches!(ast.first(), Some(IcuNode::Select { .. })));
+        let nested_vars: Vec<_> = engine
+            .extract_placeholders(nested)
+            .into_iter()
+            .filter_map(|p| p.name)
+            .collect();
+        assert_eq!(nested_vars, vec!["gender", "count", "who"]);
+
+        assert!(engine.validate_icu("<b>unclosed").is_err());
+        assert!(engine.validate_icu("<b>mismatch</i>").is_err());
+        assert!(engine.validate_icu("</b>stray").is_err());
+        assert!(engine.validate_icu("Self closing <br/> for {x}").is_ok());
+        assert!(
+            engine
+                .validate_icu("{count, plural, one {# item}}")
+                .is_err()
+        );
+        assert!(
+            engine
+                .validate_icu("{count, plural, one {a} one {b} other {c}}")
+                .is_err()
+        );
+        assert!(engine.validate_icu("{n, number, }").is_err());
+        assert!(engine.validate_icu("{a b}").is_err());
+    }
+
+    #[test]
+    fn icu_mf2_declarations_matcher_and_markup() {
+        let engine = DefaultIcuEngine;
+        let msg = ".input {$count :number}\n.local $label = {|items|}\n.match $count\none {{You have {#b}{$count}{/b} item}}\n* {{You have {$count} {$label}}}";
+        let nodes = engine.parse_icu(msg).unwrap();
+        assert_eq!(nodes.len(), 1);
+        match &nodes[0] {
+            IcuNode::Mf2Message { declarations, body } => {
+                assert_eq!(declarations.len(), 2);
+                assert_eq!(declarations[0].name, "count");
+                assert!(declarations[0].is_input);
+                assert_eq!(declarations[1].name, "label");
+                assert!(!declarations[1].is_input);
+                assert_eq!(body.len(), 1);
+            }
+            other => panic!("expected Mf2Message, got {other:?}"),
+        }
+
+        // Missing catch-all `*` must fail
+        assert!(engine.parse_mf2(".match $x\none {{Only one}}").is_err());
+
+        // Simple MF2 message
+        let simple = engine
+            .parse_mf2("Hello {$name :string} \\{literal\\}!")
+            .unwrap();
+        assert!(matches!(simple.body, Mf2Body::Pattern(_)));
+    }
+
+    #[test]
+    fn fluent_ast_dedent_and_errors() {
+        let src = "\
+### Resource comment
+-brand = Bifolio
+welcome =
+    Hello, { $user }!
+    Welcome to { -brand }.
+    .title = { $count ->
+        [one] One item
+       *[other] { NUMBER($count) } items
+    }
+";
+        let summary = parse_ftl_summary(src);
+        assert!(summary.ok, "diagnostics: {:?}", summary.diagnostics);
+        assert_eq!(summary.messages.len(), 1);
+        assert_eq!(summary.messages[0].id, "welcome");
+        assert!(summary.messages[0].has_value);
+        assert_eq!(summary.messages[0].attributes, vec!["title"]);
+        assert_eq!(summary.messages[0].variables, vec!["count", "user"]);
+        assert_eq!(summary.terms.len(), 1);
+        assert_eq!(summary.terms[0].id, "-brand");
+
+        // Error cases
+        assert!(!parse_ftl_summary("empty =\n").ok);
+        assert!(!parse_ftl_summary("-no-val =\n    .attr = x\n").ok);
+        assert!(!parse_ftl_summary("bad = { -term.attr }\n").ok);
+        assert!(!parse_ftl_summary("bad = { msg ->\n   *[a] x\n}\n").ok);
+        assert!(!parse_ftl_summary("bad = { lower($x) }\n").ok);
+        assert!(!parse_ftl_summary("bad = { $x ->\n    [a] x\n}\n").ok);
+        assert!(!parse_ftl_summary("bad = { $x ->\n   *[a] x\n   *[b] y\n}\n").ok);
+        assert!(!parse_ftl_summary("bad = stray } brace\n").ok);
+    }
+
+    #[test]
+    fn multi_format_placeholders_and_pseudo_l10n() {
+        let engine = DefaultIcuEngine;
+        let phs = engine.extract_placeholders(
+            "Hello %1$s, %(user)s, %{ruby}, {{app}}, ${env}, {$count}, {-brand}, %@, %.2f, 100%% 50% complete <b>now</b>!",
+        );
+        let kinds: Vec<_> = phs.iter().map(|p| p.kind).collect();
+        assert!(kinds.contains(&PlaceholderKind::AndroidPositional));
+        assert!(kinds.contains(&PlaceholderKind::PythonNamed));
+        assert!(kinds.contains(&PlaceholderKind::DoubleBrace));
+        assert!(kinds.contains(&PlaceholderKind::DollarBrace));
+        assert!(kinds.contains(&PlaceholderKind::FluentVariable));
+        assert!(kinds.contains(&PlaceholderKind::FluentTerm));
+        assert!(kinds.contains(&PlaceholderKind::AppleFormat));
+        assert!(kinds.contains(&PlaceholderKind::Printf));
+        assert!(kinds.contains(&PlaceholderKind::HtmlTag));
+        // Ensure `%%` and `50% complete` were NOT extracted as printf placeholders
+        assert!(!phs.iter().any(|p| p.raw.contains("%%") || p.raw == "% c"));
+
+        let cfg = PseudoConfig {
+            expansion_ratio: 1.4,
+            accented: true,
+            brackets: true,
+            mirror_rtl: true,
+            bidi_controls: true,
+            preserve_placeholders: true,
+            preserve_tags: true,
+            seed: 42,
+        };
+        let input = "Click <b>{link}</b> for %1$s";
+        let res1 = engine.pseudo_localize(input, &cfg).unwrap();
+        let res2 = engine.pseudo_localize(input, &cfg).unwrap();
+        assert_eq!(res1.transformed, res2.transformed);
+        assert!(res1.transformed.contains("{link}"));
+        assert!(res1.transformed.contains("%1$s"));
+        assert!(res1.transformed.contains("<b>"));
+        assert!(res1.transformed.contains("</b>"));
+        assert!(res1.transformed.starts_with('['));
+        assert!(res1.transformed.ends_with(']'));
+        assert!(res1.expansion_actual >= 1.4);
+        // Verify balanced Unicode Bidi isolation controls (RLI + LRI count == PDI count)
+        let opens = res1
+            .transformed
+            .chars()
+            .filter(|&c| c == '\u{2066}' || c == '\u{2067}')
+            .count();
+        let closes = res1
+            .transformed
+            .chars()
+            .filter(|&c| c == '\u{2069}')
+            .count();
+        assert_eq!(opens, closes);
+        assert!(opens >= 1);
+    }
 }
