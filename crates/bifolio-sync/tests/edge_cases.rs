@@ -11,8 +11,8 @@ use bifolio_sync::{
     ReviewPackOptions, SyncActionKind, TagDiffKind, align_sentences, diff_inline_tags,
     emit_mqxliff, emit_sdlxliff, export_html_review_pack, export_tsv, format_conflict_marker,
     gale_church_distance, has_conflict_markers, import_crowdin_bundle, import_lokalise_json,
-    merge_three_way, parse_bifolio_toml, parse_crowdin_yml, parse_mqxliff, parse_sdlxliff,
-    plan_sync, reimport_csv, reimport_tsv, semantic_diff, split_sentences,
+    matches_glob, merge_three_way, parse_bifolio_toml, parse_crowdin_yml, parse_mqxliff,
+    parse_sdlxliff, plan_sync, reimport_csv, reimport_tsv, semantic_diff, split_sentences,
     validate_manifest_strict,
 };
 
@@ -637,4 +637,54 @@ fn test_align_anchor_disambiguates_equal_length_sentences() {
             .iter()
             .any(|a| a == "ph:{worker}")
     );
+}
+
+#[test]
+fn test_fuzz_regression_glob_brace_dos_and_deep_globstar() {
+    use std::time::Instant;
+
+    // Exact minimal libFuzzer timeout reproducer from fuzz_sdl_mqxliff:
+    // 26 consecutive `{a,b}` groups previously triggered 2^26 (~67M) allocations.
+    let hostile_braces = "{a,b}".repeat(26);
+    let t0 = Instant::now();
+    let matched = matches_glob(&hostile_braces, "zzzzzzzzzzzzzzzzzzzzzzzzzz");
+    let elapsed_braces = t0.elapsed();
+    assert!(!matched);
+    assert!(
+        elapsed_braces.as_millis() < 10,
+        "hostile brace glob took {elapsed_braces:?} (expected < 10 ms)"
+    );
+
+    // Same reproducer through Crowdin YAML migration entry point.
+    let crowdin_yml = format!(
+        "files:\n  - source: {hostile_braces}\n    translation: /%two_letters_code%/a.json\n"
+    );
+    let mut bundle = BTreeMap::new();
+    bundle.insert("a/b/c.json".to_string(), r#"{"k":"v"}"#.to_string());
+    let t1 = Instant::now();
+    let _ = import_crowdin_bundle(&crowdin_yml, &bundle, &loc("en"), &[loc("de")], "fuzz");
+    let elapsed_crowdin = t1.elapsed();
+    assert!(
+        elapsed_crowdin.as_millis() < 10,
+        "Crowdin bundle with hostile brace glob took {elapsed_crowdin:?}"
+    );
+
+    // Repeated `**/` backtracking must run in polynomial time and O(1) stack.
+    let deep_globstar = format!("{}x", "**/".repeat(40));
+    let deep_path = format!("{}y", "a/".repeat(40));
+    let t2 = Instant::now();
+    assert!(!matches_glob(&deep_globstar, &deep_path));
+    let elapsed_globstar = t2.elapsed();
+    assert!(
+        elapsed_globstar.as_millis() < 10,
+        "deep globstar took {elapsed_globstar:?} (expected < 10 ms)"
+    );
+
+    // Leading `}` before `{a,b}` still expands the brace group properly.
+    assert!(matches_glob("}dir/{a,b}.json", "}dir/b.json"));
+    assert!(matches_glob(
+        "locales/**/{en,de}/*.json",
+        "locales/a/b/de/app.json"
+    ));
+    assert!(matches_glob("locales/**/**/app.json", "locales/app.json"));
 }

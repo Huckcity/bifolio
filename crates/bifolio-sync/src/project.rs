@@ -1285,53 +1285,81 @@ fn format_source_format(fmt: SourceFormat) -> &'static str {
 // Glob Matching & Target Path Expansion
 // ---------------------------------------------------------------------------
 
+const MAX_GLOB_EXPANSIONS: usize = 256;
+const MAX_GLOB_BRACE_DEPTH: usize = 16;
+
 /// Match a POSIX-style path against a glob pattern supporting `**`, `*`, `?`, and `{a,b}`.
 pub fn matches_glob(pattern: &str, path: &str) -> bool {
     let norm_pat = pattern.trim_start_matches("./");
     let norm_path = path.trim_start_matches("./");
+    let mut budget = MAX_GLOB_EXPANSIONS;
+    matches_glob_bounded(norm_pat, norm_path, 0, &mut budget)
+}
 
-    // Expand single-level brace alternatives `{a,b,c}`.
-    if let (Some(open), Some(close)) = (norm_pat.find('{'), norm_pat.find('}'))
-        && open < close
+fn matches_glob_bounded(pattern: &str, path: &str, depth: usize, budget: &mut usize) -> bool {
+    if *budget == 0 {
+        return false;
+    }
+    *budget -= 1;
+
+    // Expand brace alternatives `{a,b,c}`, bounded in depth and total expansions
+    // to prevent exponential CPU/memory blowup on untrusted glob patterns.
+    if depth < MAX_GLOB_BRACE_DEPTH
+        && let Some(open) = pattern.find('{')
+        && let Some(rel_close) = pattern[open + 1..].find('}')
     {
-        let prefix = &norm_pat[..open];
-        let suffix = &norm_pat[close + 1..];
-        for alt in norm_pat[open + 1..close].split(',') {
+        let close = open + 1 + rel_close;
+        let inner_open = pattern[open + 1..close]
+            .rfind('{')
+            .map(|rel| open + 1 + rel)
+            .unwrap_or(open);
+        let prefix = &pattern[..inner_open];
+        let suffix = &pattern[close + 1..];
+        for alt in pattern[inner_open + 1..close].split(',') {
+            if *budget == 0 {
+                return false;
+            }
             let expanded = format!("{prefix}{alt}{suffix}");
-            if matches_glob(&expanded, norm_path) {
+            if matches_glob_bounded(&expanded, path, depth + 1, budget) {
                 return true;
             }
         }
         return false;
     }
 
-    let pat_segs: Vec<&str> = norm_pat.split('/').filter(|s| !s.is_empty()).collect();
-    let path_segs: Vec<&str> = norm_path.split('/').filter(|s| !s.is_empty()).collect();
+    let pat_segs: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let path_segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     match_glob_segments(&pat_segs, &path_segs)
 }
 
 fn match_glob_segments(pat: &[&str], path: &[&str]) -> bool {
-    if pat.is_empty() {
-        return path.is_empty();
-    }
-    if pat[0] == "**" {
-        // `**` matches 0 or more path segments.
-        if match_glob_segments(&pat[1..], path) {
-            return true;
+    let (mut pi, mut si) = (0usize, 0usize);
+    let mut star_pi: Option<usize> = None;
+    let mut star_si = 0usize;
+
+    while si < path.len() {
+        if pi < pat.len() && pat[pi] == "**" {
+            while pi < pat.len() && pat[pi] == "**" {
+                pi += 1;
+            }
+            star_pi = Some(pi);
+            star_si = si;
+        } else if pi < pat.len() && match_wildcard_segment(pat[pi], path[si]) {
+            pi += 1;
+            si += 1;
+        } else if let Some(sp) = star_pi {
+            pi = sp;
+            star_si += 1;
+            si = star_si;
+        } else {
+            return false;
         }
-        if !path.is_empty() {
-            return match_glob_segments(pat, &path[1..]);
-        }
-        return false;
     }
-    if path.is_empty() {
-        return false;
+
+    while pi < pat.len() && pat[pi] == "**" {
+        pi += 1;
     }
-    if match_wildcard_segment(pat[0], path[0]) {
-        match_glob_segments(&pat[1..], &path[1..])
-    } else {
-        false
-    }
+    pi == pat.len()
 }
 
 fn match_wildcard_segment(pat: &str, text: &str) -> bool {
