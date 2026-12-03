@@ -6,6 +6,66 @@ use bifolio_core::{Document, LineEnding, Skeleton, TranslationUnit};
 
 /// Prefix used when embedding a serialized `Skeleton` inside an XLIFF `<skeleton>` element.
 pub const XLIFF_SKELETON_PREFIX: &str = "bifolio-skeleton:v1:";
+/// Compact binary-framed prefix avoiding JSON string escaping of `Skeleton::raw`.
+pub const XLIFF_SKELETON_V2_PREFIX: &str = "bifolio-skeleton:v2:";
+
+/// Append XML 1.0 escaped attribute value directly into `out`.
+pub fn push_xml_escaped_attr(out: &mut String, input: &str) {
+    let bytes = input.as_bytes();
+    let mut last = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        let esc = match b {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&quot;",
+            b'\'' => "&apos;",
+            0x00..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F => "",
+            _ => continue,
+        };
+        if i > last {
+            out.push_str(&input[last..i]);
+        }
+        out.push_str(esc);
+        last = i + 1;
+    }
+    if last < bytes.len() {
+        out.push_str(&input[last..]);
+    }
+}
+
+/// Append XLIFF 2.x escaped inline text directly into `out`.
+pub fn push_xml_escaped_xliff2(out: &mut String, input: &str) {
+    let bytes = input.as_bytes();
+    let mut last = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        match b {
+            b'&' | b'<' | b'>' => {
+                if i > last {
+                    out.push_str(&input[last..i]);
+                }
+                out.push_str(match b {
+                    b'&' => "&amp;",
+                    b'<' => "&lt;",
+                    _ => "&gt;",
+                });
+                last = i + 1;
+            }
+            0x00..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F => {
+                if i > last {
+                    out.push_str(&input[last..i]);
+                }
+                use std::fmt::Write;
+                let _ = write!(out, "<cp hex=\"{:04X}\"/>", b as u32);
+                last = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if last < bytes.len() {
+        out.push_str(&input[last..]);
+    }
+}
 
 /// Escape XML 1.0 text content (`&`, `<`, `>`), stripping or replacing XML-illegal control chars
 /// (for non-XLIFF XML like TMX/TBX/XLIFF 1.2).
@@ -35,24 +95,6 @@ pub fn xml_escape_attr_safe(input: &str) -> String {
             '\'' => out.push_str("&apos;"),
             c if is_valid_xml10_char(c) => out.push(c),
             _ => {}
-        }
-    }
-    out
-}
-
-/// Escape XLIFF 2.x inline text content, encoding XML 1.0-illegal characters as `<cp hex="XXXX"/>`.
-pub fn xml_escape_xliff2_text(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            c if is_valid_xml10_char(c) => out.push(c),
-            c => {
-                let code = c as u32;
-                out.push_str(&format!("<cp hex=\"{code:04X}\"/>"));
-            }
         }
     }
     out
@@ -88,46 +130,175 @@ pub fn line_ending_str(le: LineEnding) -> &'static str {
 
 /// Encode a `Skeleton` as a compact base64 payload safe for embedding inside XLIFF `<skeleton>`.
 pub fn encode_skeleton_b64(skel: &Skeleton) -> Option<String> {
-    let json = serde_json::to_vec(skel).ok()?;
-    let encoded = b64_encode(&json);
-    Some(format!("{XLIFF_SKELETON_PREFIX}{encoded}"))
+    let raw_bytes = skel.raw.as_bytes();
+    let enc_bytes = skel.encoding.as_bytes();
+    let fmt_json = serde_json::to_vec(&skel.format).ok()?;
+    let est_slots: usize = skel
+        .slots
+        .iter()
+        .map(|s| 5 + s.marker.len() + s.unit_id.len())
+        .sum();
+    let mut frame =
+        Vec::with_capacity(16 + fmt_json.len() + enc_bytes.len() + raw_bytes.len() + est_slots);
+    frame.extend_from_slice(&(fmt_json.len() as u16).to_le_bytes());
+    frame.extend_from_slice(&fmt_json);
+    frame.extend_from_slice(&(enc_bytes.len() as u16).to_le_bytes());
+    frame.extend_from_slice(enc_bytes);
+    frame.push(match skel.line_ending {
+        LineEnding::Lf => 0,
+        LineEnding::CrLf => 1,
+    });
+    frame.push(u8::from(skel.bom));
+    frame.extend_from_slice(&(raw_bytes.len() as u32).to_le_bytes());
+    frame.extend_from_slice(raw_bytes);
+    frame.extend_from_slice(&(skel.slots.len() as u32).to_le_bytes());
+    for slot in &skel.slots {
+        let mb = slot.marker.as_bytes();
+        let ub = slot.unit_id.as_bytes();
+        frame.extend_from_slice(&(mb.len() as u16).to_le_bytes());
+        frame.extend_from_slice(mb);
+        frame.extend_from_slice(&(ub.len() as u16).to_le_bytes());
+        frame.extend_from_slice(ub);
+        frame.push(match slot.plural_category {
+            None => 0,
+            Some(bifolio_core::PluralCategory::Zero) => 1,
+            Some(bifolio_core::PluralCategory::One) => 2,
+            Some(bifolio_core::PluralCategory::Two) => 3,
+            Some(bifolio_core::PluralCategory::Few) => 4,
+            Some(bifolio_core::PluralCategory::Many) => 5,
+            Some(bifolio_core::PluralCategory::Other) => 6,
+        });
+    }
+    let mut out =
+        String::with_capacity(XLIFF_SKELETON_V2_PREFIX.len() + frame.len().div_ceil(3) * 4);
+    out.push_str(XLIFF_SKELETON_V2_PREFIX);
+    b64_encode_into(&frame, &mut out);
+    Some(out)
 }
 
 /// Decode an embedded base64 `Skeleton` from XLIFF `<skeleton>` text content.
 pub fn decode_skeleton_b64(raw_text: &str) -> Option<Skeleton> {
     let trimmed = raw_text.trim();
+    if let Some(payload) = trimmed.strip_prefix(XLIFF_SKELETON_V2_PREFIX) {
+        let bytes = b64_decode_skip_ws(payload)?;
+        let mut pos = 0usize;
+        let read_u16 = |pos: &mut usize| -> Option<usize> {
+            let b = bytes.get(*pos..*pos + 2)?;
+            *pos += 2;
+            Some(u16::from_le_bytes([b[0], b[1]]) as usize)
+        };
+        let read_u32 = |pos: &mut usize| -> Option<usize> {
+            let b = bytes.get(*pos..*pos + 4)?;
+            *pos += 4;
+            Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+        };
+        let fmt_len = read_u16(&mut pos)?;
+        let format: bifolio_core::SourceFormat =
+            serde_json::from_slice(bytes.get(pos..pos + fmt_len)?).ok()?;
+        pos += fmt_len;
+        let enc_len = read_u16(&mut pos)?;
+        let encoding = std::str::from_utf8(bytes.get(pos..pos + enc_len)?)
+            .ok()?
+            .to_string();
+        pos += enc_len;
+        let le_byte = *bytes.get(pos)?;
+        pos += 1;
+        let line_ending = if le_byte == 1 {
+            LineEnding::CrLf
+        } else {
+            LineEnding::Lf
+        };
+        let bom = *bytes.get(pos)? != 0;
+        pos += 1;
+        let raw_len = read_u32(&mut pos)?;
+        let raw = std::str::from_utf8(bytes.get(pos..pos + raw_len)?)
+            .ok()?
+            .to_string();
+        pos += raw_len;
+        let slot_count = read_u32(&mut pos)?;
+        let mut slots = Vec::with_capacity(slot_count);
+        for _ in 0..slot_count {
+            let m_len = read_u16(&mut pos)?;
+            let marker = std::str::from_utf8(bytes.get(pos..pos + m_len)?)
+                .ok()?
+                .to_string();
+            pos += m_len;
+            let u_len = read_u16(&mut pos)?;
+            let unit_id = std::str::from_utf8(bytes.get(pos..pos + u_len)?)
+                .ok()?
+                .to_string();
+            pos += u_len;
+            let p_byte = *bytes.get(pos)?;
+            pos += 1;
+            let plural_category = match p_byte {
+                1 => Some(bifolio_core::PluralCategory::Zero),
+                2 => Some(bifolio_core::PluralCategory::One),
+                3 => Some(bifolio_core::PluralCategory::Two),
+                4 => Some(bifolio_core::PluralCategory::Few),
+                5 => Some(bifolio_core::PluralCategory::Many),
+                6 => Some(bifolio_core::PluralCategory::Other),
+                _ => None,
+            };
+            slots.push(bifolio_core::SkeletonSlot {
+                marker,
+                unit_id,
+                plural_category,
+            });
+        }
+        return Some(Skeleton {
+            format,
+            raw,
+            encoding,
+            line_ending,
+            bom,
+            slots,
+        });
+    }
     let payload = trimmed.strip_prefix(XLIFF_SKELETON_PREFIX)?;
-    let compact: String = payload
-        .chars()
-        .filter(|c| !c.is_ascii_whitespace())
-        .collect();
-    let bytes = b64_decode(&compact)?;
+    let bytes = b64_decode_skip_ws(payload)?;
     serde_json::from_slice(&bytes).ok()
 }
 
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-fn b64_encode(input: &[u8]) -> String {
-    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-        out.push(B64_TABLE[((triple >> 18) & 0x3F) as usize] as char);
-        out.push(B64_TABLE[((triple >> 12) & 0x3F) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(B64_TABLE[((triple >> 6) & 0x3F) as usize] as char);
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(B64_TABLE[(triple & 0x3F) as usize] as char);
-        } else {
-            out.push('=');
-        }
+fn b64_encode_into(input: &[u8], out: &mut String) {
+    let mut buf = Vec::with_capacity(input.len().div_ceil(3) * 4);
+    let mut chunks = input.chunks_exact(3);
+    for chunk in chunks.by_ref() {
+        let triple = ((chunk[0] as u32) << 16) | ((chunk[1] as u32) << 8) | (chunk[2] as u32);
+        buf.push(B64_TABLE[((triple >> 18) & 0x3F) as usize]);
+        buf.push(B64_TABLE[((triple >> 12) & 0x3F) as usize]);
+        buf.push(B64_TABLE[((triple >> 6) & 0x3F) as usize]);
+        buf.push(B64_TABLE[(triple & 0x3F) as usize]);
     }
-    out
+    let rem = chunks.remainder();
+    if !rem.is_empty() {
+        let b0 = rem[0] as u32;
+        let b1 = if rem.len() > 1 { rem[1] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8);
+        buf.push(B64_TABLE[((triple >> 18) & 0x3F) as usize]);
+        buf.push(B64_TABLE[((triple >> 12) & 0x3F) as usize]);
+        buf.push(if rem.len() > 1 {
+            B64_TABLE[((triple >> 6) & 0x3F) as usize]
+        } else {
+            b'='
+        });
+        buf.push(b'=');
+    }
+    if let Ok(s) = std::str::from_utf8(&buf) {
+        out.push_str(s);
+    }
+}
+
+fn b64_decode_skip_ws(payload: &str) -> Option<Vec<u8>> {
+    if payload.bytes().all(|b| !b.is_ascii_whitespace()) {
+        return b64_decode(payload);
+    }
+    let compact: String = payload
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    b64_decode(&compact)
 }
 
 fn b64_val(b: u8) -> Option<u32> {

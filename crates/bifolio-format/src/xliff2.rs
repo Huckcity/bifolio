@@ -11,7 +11,7 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::util::{
     decode_skeleton_b64, encode_skeleton_b64, is_valid_bcp47_strict, is_valid_nmtoken,
-    sanitize_nmtoken, xml_escape_attr_safe, xml_escape_xliff2_text,
+    push_xml_escaped_attr, push_xml_escaped_xliff2, sanitize_nmtoken,
 };
 
 const XLF_NS: &str = "urn:oasis:names:tc:xliff:document:2.0";
@@ -3453,7 +3453,9 @@ fn push_text(parts: &mut Vec<TextPart>, s: &str) {
 /// Emit a schema-valid OASIS XLIFF 2.1 document (`xliff_core_2.0.xsd`), embedding lossless skeleton
 /// data when present so `extract` -> `reconstruct` round-trips cleanly.
 pub fn emit_xliff21(doc: &Document) -> String {
-    let mut out = String::new();
+    let est_units: usize = doc.files.iter().map(|f| f.units.len()).sum();
+    let est_skel: usize = doc.skeleton.as_ref().map(|s| s.raw.len() * 2).unwrap_or(0);
+    let mut out = String::with_capacity(512 + est_units * 220 + est_skel);
     out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 
     let has_any_target = doc.all_segments().any(|(_, _, s)| s.target.is_some());
@@ -3470,12 +3472,15 @@ pub fn emit_xliff21(doc: &Document) -> String {
             }
         });
 
-    out.push_str(&format!(
-        "<xliff xmlns=\"{XLF_NS}\" version=\"2.0\" srcLang=\"{}\"",
-        xml_escape_attr_safe(&src_lang)
-    ));
+    out.push_str("<xliff xmlns=\"");
+    out.push_str(XLF_NS);
+    out.push_str("\" version=\"2.0\" srcLang=\"");
+    push_xml_escaped_attr(&mut out, &src_lang);
+    out.push('"');
     if let Some(ref tl) = trg_lang {
-        out.push_str(&format!(" trgLang=\"{}\"", xml_escape_attr_safe(tl)));
+        out.push_str(" trgLang=\"");
+        push_xml_escaped_attr(&mut out, tl);
+        out.push('"');
     }
     out.push_str(">\n");
 
@@ -3501,11 +3506,11 @@ pub fn emit_xliff21(doc: &Document) -> String {
         while !used_file_ids.insert(fid.clone()) {
             fid = format!("{fid}_{}", fi + 1);
         }
-        out.push_str(&format!(
-            "  <file id=\"{}\" original=\"{}\">\n",
-            xml_escape_attr_safe(&fid),
-            xml_escape_attr_safe(&file.original_path)
-        ));
+        out.push_str("  <file id=\"");
+        push_xml_escaped_attr(&mut out, &fid);
+        out.push_str("\" original=\"");
+        push_xml_escaped_attr(&mut out, &file.original_path);
+        out.push_str("\">\n");
 
         // Embed file-level or document-level skeleton (on first file) so reconstruct is lossless!
         let skel_to_embed =
@@ -3515,7 +3520,9 @@ pub fn emit_xliff21(doc: &Document) -> String {
         if let Some(skel) = skel_to_embed
             && let Some(encoded) = encode_skeleton_b64(skel)
         {
-            out.push_str(&format!("    <skeleton>{encoded}</skeleton>\n"));
+            out.push_str("    <skeleton>");
+            out.push_str(&encoded);
+            out.push_str("</skeleton>\n");
         }
 
         if file.units.is_empty() {
@@ -3524,15 +3531,23 @@ pub fn emit_xliff21(doc: &Document) -> String {
                 "    <unit id=\"u_empty\" translate=\"no\">\n      <segment id=\"s1\">\n        <source/>\n      </segment>\n    </unit>\n",
             );
         } else {
-            let mut used_unit_ids: HashSet<String> = HashSet::new();
+            let mut used_unit_ids: HashSet<String> = HashSet::with_capacity(file.units.len());
             for (ui, unit) in file.units.iter().enumerate() {
-                let mut uid = sanitize_nmtoken(&unit.id, &format!("u{}", ui + 1));
+                let mut uid = if is_valid_nmtoken(&unit.id) {
+                    unit.id.clone()
+                } else {
+                    sanitize_nmtoken(&unit.id, &format!("u{}", ui + 1))
+                };
                 while !used_unit_ids.insert(uid.clone()) {
                     uid = format!("{uid}_{}", ui + 1);
                 }
-                out.push_str(&format!("    <unit id=\"{}\"", xml_escape_attr_safe(&uid)));
+                out.push_str("    <unit id=\"");
+                push_xml_escaped_attr(&mut out, &uid);
+                out.push('"');
                 if let Some(ref k) = unit.key {
-                    out.push_str(&format!(" name=\"{}\"", xml_escape_attr_safe(k)));
+                    out.push_str(" name=\"");
+                    push_xml_escaped_attr(&mut out, k);
+                    out.push('"');
                 }
                 if !unit.translate {
                     out.push_str(" translate=\"no\"");
@@ -3547,19 +3562,23 @@ pub fn emit_xliff21(doc: &Document) -> String {
                             .as_deref()
                             .map(|s| sanitize_nmtoken(s, &format!("n{}", ni + 1)))
                             .unwrap_or_else(|| format!("n{}", ni + 1));
-                        out.push_str(&format!(
-                            "        <note id=\"{}\"",
-                            xml_escape_attr_safe(&nid)
-                        ));
+                        out.push_str("        <note id=\"");
+                        push_xml_escaped_attr(&mut out, &nid);
+                        out.push('"');
                         if let Some(ref cat) = note.category {
-                            out.push_str(&format!(" category=\"{}\"", xml_escape_attr_safe(cat)));
+                            out.push_str(" category=\"");
+                            push_xml_escaped_attr(&mut out, cat);
+                            out.push('"');
                         }
                         if let Some(prio) = note.priority
                             && (1..=10).contains(&prio)
                         {
-                            out.push_str(&format!(" priority=\"{prio}\""));
+                            use std::fmt::Write;
+                            let _ = write!(out, " priority=\"{prio}\"");
                         }
-                        out.push_str(&format!(">{}</note>\n", xml_escape_attr_safe(&note.text)));
+                        out.push('>');
+                        push_xml_escaped_attr(&mut out, &note.text);
+                        out.push_str("</note>\n");
                     }
                     out.push_str("      </notes>\n");
                 }
@@ -3570,12 +3589,28 @@ pub fn emit_xliff21(doc: &Document) -> String {
                         "      <segment id=\"s1\">\n        <source/>\n      </segment>\n",
                     );
                 } else {
-                    let mut used_seg_ids: HashSet<String> = HashSet::new();
+                    let single_seg = unit.segments.len() == 1;
+                    let mut used_seg_ids: HashSet<String> = if single_seg {
+                        HashSet::new()
+                    } else {
+                        HashSet::with_capacity(unit.segments.len())
+                    };
                     for (si, seg) in unit.segments.iter().enumerate() {
-                        let mut sid = sanitize_nmtoken(&seg.id, &format!("s{}", si + 1));
-                        while !used_seg_ids.insert(sid.clone()) {
-                            sid = format!("{sid}_{}", si + 1);
-                        }
+                        let sid_owned;
+                        let sid: &str = if single_seg && is_valid_nmtoken(&seg.id) {
+                            &seg.id
+                        } else {
+                            let mut s = if is_valid_nmtoken(&seg.id) {
+                                seg.id.clone()
+                            } else {
+                                sanitize_nmtoken(&seg.id, &format!("s{}", si + 1))
+                            };
+                            while !used_seg_ids.insert(s.clone()) {
+                                s = format!("{s}_{}", si + 1);
+                            }
+                            sid_owned = s;
+                            &sid_owned
+                        };
                         let state_str = match seg.state {
                             SegmentState::Initial | SegmentState::NeedsTranslation => "initial",
                             SegmentState::Translated | SegmentState::NeedsReview => "translated",
@@ -3584,19 +3619,17 @@ pub fn emit_xliff21(doc: &Document) -> String {
                             | SegmentState::SignedOff
                             | SegmentState::Locked => "final",
                         };
-                        out.push_str(&format!(
-                            "      <segment id=\"{}\" state=\"{state_str}\">\n",
-                            xml_escape_attr_safe(&sid)
-                        ));
-                        out.push_str(&format!(
-                            "        <source xml:space=\"preserve\">{}</source>\n",
-                            xml_escape_xliff2_text(&seg.source.plain_text())
-                        ));
+                        out.push_str("      <segment id=\"");
+                        push_xml_escaped_attr(&mut out, sid);
+                        out.push_str("\" state=\"");
+                        out.push_str(state_str);
+                        out.push_str("\">\n        <source xml:space=\"preserve\">");
+                        push_richtext_xliff2(&mut out, &seg.source);
+                        out.push_str("</source>\n");
                         if let Some(ref trg) = seg.target {
-                            out.push_str(&format!(
-                                "        <target xml:space=\"preserve\">{}</target>\n",
-                                xml_escape_xliff2_text(&trg.plain_text())
-                            ));
+                            out.push_str("        <target xml:space=\"preserve\">");
+                            push_richtext_xliff2(&mut out, trg);
+                            out.push_str("</target>\n");
                         }
                         out.push_str("      </segment>\n");
                     }
@@ -3609,4 +3642,12 @@ pub fn emit_xliff21(doc: &Document) -> String {
 
     out.push_str("</xliff>\n");
     out
+}
+
+fn push_richtext_xliff2(out: &mut String, rt: &RichText) {
+    for part in &rt.parts {
+        if let TextPart::Text(t) = part {
+            push_xml_escaped_xliff2(out, t);
+        }
+    }
 }

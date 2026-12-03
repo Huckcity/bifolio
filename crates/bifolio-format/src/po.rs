@@ -35,6 +35,9 @@ pub fn po_escape(input: &str) -> String {
 
 /// Unescape a GNU Gettext C-style quoted string interior.
 pub fn po_unescape(input: &str) -> String {
+    if !input.as_bytes().contains(&b'\\') {
+        return input.to_string();
+    }
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
     while let Some(c) = chars.next() {
@@ -162,11 +165,11 @@ struct PendingEntry {
     notes: Vec<Note>,
     flags: Vec<String>,
     /// Raw lines collected for this entry's skeleton (prefix before msgstr / msgid).
-    skel_lines: Vec<String>,
-    /// Index of the slot lines inside `skel_lines` or raw skeleton tracking.
+    skel_buf: String,
+    /// Index of the slot lines inside `skel_buf` or raw skeleton tracking.
     saw_msgstr: bool,
     /// Deferred raw `msgstr` lines for header entry (where msgid == "").
-    msgstr_raw_lines: Vec<(Option<usize>, String)>,
+    msgstr_raw_buf: String,
 }
 
 impl PendingEntry {
@@ -179,14 +182,27 @@ impl PendingEntry {
             msgstr_plurals: BTreeMap::new(),
             notes: Vec::new(),
             flags: Vec::new(),
-            skel_lines: Vec::new(),
+            skel_buf: String::with_capacity(256),
             saw_msgstr: false,
-            msgstr_raw_lines: Vec::new(),
+            msgstr_raw_buf: String::with_capacity(128),
         }
     }
 
+    fn clear(&mut self) {
+        self.msgctxt = None;
+        self.msgid = None;
+        self.msgid_plural = None;
+        self.msgstr = None;
+        self.msgstr_plurals.clear();
+        self.notes.clear();
+        self.flags.clear();
+        self.skel_buf.clear();
+        self.saw_msgstr = false;
+        self.msgstr_raw_buf.clear();
+    }
+
     fn is_empty(&self) -> bool {
-        self.msgid.is_none() && self.skel_lines.is_empty() && self.msgstr_raw_lines.is_empty()
+        self.msgid.is_none() && self.skel_buf.is_empty() && self.msgstr_raw_buf.is_empty()
     }
 }
 
@@ -217,13 +233,9 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
         }
         let Some(msgid) = entry.msgid.take() else {
             // Comment-only or obsolete `#~` block: emit verbatim into skeleton
-            for l in entry.skel_lines.drain(..) {
-                raw_skel.push_str(&l);
-            }
-            for (_, l) in entry.msgstr_raw_lines.drain(..) {
-                raw_skel.push_str(&l);
-            }
-            *entry = PendingEntry::new();
+            raw_skel.push_str(&entry.skel_buf);
+            raw_skel.push_str(&entry.msgstr_raw_buf);
+            entry.clear();
             return;
         };
 
@@ -244,13 +256,9 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
                 }
             }
             // Emit header verbatim into skeleton!
-            for l in entry.skel_lines.drain(..) {
-                raw_skel.push_str(&l);
-            }
-            for (_, l) in entry.msgstr_raw_lines.drain(..) {
-                raw_skel.push_str(&l);
-            }
-            *entry = PendingEntry::new();
+            raw_skel.push_str(&entry.skel_buf);
+            raw_skel.push_str(&entry.msgstr_raw_buf);
+            entry.clear();
             return;
         }
 
@@ -266,9 +274,7 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
         }
 
         // Emit prefix lines (comments, msgctxt, msgid, msgid_plural) into skeleton
-        for l in entry.skel_lines.drain(..) {
-            raw_skel.push_str(&l);
-        }
+        raw_skel.push_str(&entry.skel_buf);
 
         let mut segments = Vec::new();
         let mut plurals_opt = None;
@@ -401,7 +407,7 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
             metadata: unit_meta,
         });
 
-        *entry = PendingEntry::new();
+        entry.clear();
     };
 
     for raw_line in body.split_inclusive('\n') {
@@ -474,7 +480,7 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
                     });
                 }
             }
-            entry.skel_lines.push(raw_line.to_string());
+            entry.skel_buf.push_str(raw_line);
             continue;
         }
 
@@ -491,11 +497,11 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
             }
             entry.msgctxt = Some(extract_quoted(line).unwrap_or_default());
             active = ActiveField::MsgCtxt;
-            entry.skel_lines.push(raw_line.to_string());
+            entry.skel_buf.push_str(raw_line);
         } else if line.starts_with("msgid_plural") && is_keyword_boundary(line, "msgid_plural") {
             entry.msgid_plural = Some(extract_quoted(line).unwrap_or_default());
             active = ActiveField::MsgIdPlural;
-            entry.skel_lines.push(raw_line.to_string());
+            entry.skel_buf.push_str(raw_line);
         } else if line.starts_with("msgid") && is_keyword_boundary(line, "msgid") {
             if entry.saw_msgstr || entry.msgid.is_some() {
                 flush(
@@ -509,7 +515,7 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
             }
             entry.msgid = Some(extract_quoted(line).unwrap_or_default());
             active = ActiveField::MsgId;
-            entry.skel_lines.push(raw_line.to_string());
+            entry.skel_buf.push_str(raw_line);
         } else if let Some(rest) = line.strip_prefix("msgstr[") {
             if let Some((idx_str, _after)) = rest.split_once(']')
                 && let Ok(idx) = idx_str.trim().parse::<usize>()
@@ -518,18 +524,16 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
                 entry.msgstr_plurals.insert(idx, val);
                 entry.saw_msgstr = true;
                 active = ActiveField::MsgStrPlural(idx);
-                entry
-                    .msgstr_raw_lines
-                    .push((Some(idx), raw_line.to_string()));
+                entry.msgstr_raw_buf.push_str(raw_line);
             } else {
-                entry.skel_lines.push(raw_line.to_string());
+                entry.skel_buf.push_str(raw_line);
             }
         } else if line.starts_with("msgstr") && is_keyword_boundary(line, "msgstr") {
             let val = extract_quoted(line).unwrap_or_default();
             entry.msgstr = Some(val);
             entry.saw_msgstr = true;
             active = ActiveField::MsgStr;
-            entry.msgstr_raw_lines.push((None, raw_line.to_string()));
+            entry.msgstr_raw_buf.push_str(raw_line);
         } else if line.starts_with('"')
             && let Some(part) = extract_quoted(line)
         {
@@ -539,35 +543,33 @@ pub fn parse_po(text: &str, format: SourceFormat) -> Result<Document> {
                         .msgctxt
                         .get_or_insert_with(String::new)
                         .push_str(&part);
-                    entry.skel_lines.push(raw_line.to_string());
+                    entry.skel_buf.push_str(raw_line);
                 }
                 ActiveField::MsgId => {
                     entry.msgid.get_or_insert_with(String::new).push_str(&part);
-                    entry.skel_lines.push(raw_line.to_string());
+                    entry.skel_buf.push_str(raw_line);
                 }
                 ActiveField::MsgIdPlural => {
                     entry
                         .msgid_plural
                         .get_or_insert_with(String::new)
                         .push_str(&part);
-                    entry.skel_lines.push(raw_line.to_string());
+                    entry.skel_buf.push_str(raw_line);
                 }
                 ActiveField::MsgStr => {
                     entry.msgstr.get_or_insert_with(String::new).push_str(&part);
-                    entry.msgstr_raw_lines.push((None, raw_line.to_string()));
+                    entry.msgstr_raw_buf.push_str(raw_line);
                 }
                 ActiveField::MsgStrPlural(idx) => {
                     entry.msgstr_plurals.entry(idx).or_default().push_str(&part);
-                    entry
-                        .msgstr_raw_lines
-                        .push((Some(idx), raw_line.to_string()));
+                    entry.msgstr_raw_buf.push_str(raw_line);
                 }
                 ActiveField::None => {
-                    entry.skel_lines.push(raw_line.to_string());
+                    entry.skel_buf.push_str(raw_line);
                 }
             }
         } else {
-            entry.skel_lines.push(raw_line.to_string());
+            entry.skel_buf.push_str(raw_line);
         }
     }
 

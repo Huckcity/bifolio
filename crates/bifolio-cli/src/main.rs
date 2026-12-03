@@ -1022,6 +1022,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                         for seg in &mut unit.segments {
                             let _ = segmenter.segment(&seg.source.plain_text(), &doc.source_locale);
                             if seg.target.as_ref().is_none_or(RichText::is_empty) {
+                                let src_plain = seg.source.plain_text();
                                 let q = TmQuery {
                                     source: seg.source.clone(),
                                     source_locale: doc.source_locale.clone(),
@@ -1029,11 +1030,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
                                     prev_context: None,
                                     next_context: None,
                                     key_context: unit.key.clone(),
-                                    min_score: 75,
+                                    min_score: 95,
                                     max_results: 1,
                                     domain: None,
                                 };
-                                if let Some(best) = store.query(&q)?.into_iter().next() {
+                                if let Some(best) = store.query(&q)?.into_iter().next()
+                                    && is_safe_pretranslation(
+                                        &icu,
+                                        fmt,
+                                        &src_plain,
+                                        &best.target.plain_text(),
+                                    )
+                                {
                                     seg.target = Some(best.target);
                                     seg.match_origin = Some(MatchOrigin::Tm);
                                     seg.match_score = Some(best.score);
@@ -1221,6 +1229,44 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn is_safe_pretranslation(icu: &DefaultIcuEngine, fmt: SourceFormat, src: &str, trg: &str) -> bool {
+    if trg.trim().is_empty() {
+        return false;
+    }
+    let src_ph: Vec<String> = icu
+        .extract_placeholders(src)
+        .into_iter()
+        .map(|p| p.raw)
+        .collect();
+    let trg_ph: Vec<String> = icu
+        .extract_placeholders(trg)
+        .into_iter()
+        .map(|p| p.raw)
+        .collect();
+    if src_ph != trg_ph {
+        return false;
+    }
+    if matches!(fmt, SourceFormat::GettextPo | SourceFormat::GettextPot) {
+        if src.starts_with('\n') != trg.starts_with('\n')
+            || src.ends_with('\n') != trg.ends_with('\n')
+        {
+            return false;
+        }
+        // Guard against stray single `%` that could break `c-format` msgfmt checks.
+        if src.contains('%') || trg.contains('%') {
+            let src_pct: usize = src.bytes().filter(|&b| b == b'%').count();
+            let trg_pct: usize = trg.bytes().filter(|&b| b == b'%').count();
+            if src_pct != trg_pct {
+                return false;
+            }
+        }
+    }
+    !(matches!(fmt, SourceFormat::FluentFtl)
+        && (trg.contains('\n')
+            || trg.contains('{') != src.contains('{')
+            || trg.contains('}') != src.contains('}')))
 }
 
 fn resolve_format(flag: &str, path: &Path) -> Result<SourceFormat> {
