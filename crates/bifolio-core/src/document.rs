@@ -153,7 +153,9 @@ pub struct Skeleton {
 }
 
 /// Workflow state of a translation segment (aligned with XLIFF 2.1 `state` & CAT review lifecycle).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum SegmentState {
     #[default]

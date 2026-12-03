@@ -58,7 +58,9 @@ pub struct BilingualDiff {
 }
 
 /// Bifolio commercial licence tier (from `docs/PICK.md`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum LicenceTier {
     #[default]

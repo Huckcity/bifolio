@@ -65,10 +65,7 @@ impl LocaleId {
             });
         }
 
-        let parts: Vec<&str> = base
-            .split(['-', '_'])
-            .filter(|s| !s.is_empty())
-            .collect();
+        let parts: Vec<&str> = base.split(['-', '_']).filter(|s| !s.is_empty()).collect();
 
         if parts.is_empty() {
             return Err(BifolioError::InvalidLocale {
@@ -183,7 +180,11 @@ impl LocaleId {
         let full = self.canonical();
         chain.push(full);
         if self.script.is_some() && self.region.is_some() {
-            chain.push(format!("{}-{}", self.language, self.script.as_deref().unwrap_or("")));
+            chain.push(format!(
+                "{}-{}",
+                self.language,
+                self.script.as_deref().unwrap_or("")
+            ));
         }
         if !chain.contains(&self.language) {
             chain.push(self.language.clone());

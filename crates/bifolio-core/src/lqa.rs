@@ -271,8 +271,7 @@ pub struct SarifReport {
 
 impl SarifReport {
     /// Canonical OASIS SARIF 2.1.0 JSON schema URI.
-    pub const SCHEMA_URI: &'static str =
-        "https://json.schemastore.org/sarif-2.1.0.json";
+    pub const SCHEMA_URI: &'static str = "https://json.schemastore.org/sarif-2.1.0.json";
     /// Canonical SARIF version string.
     pub const VERSION: &'static str = "2.1.0";
 }

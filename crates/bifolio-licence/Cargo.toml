@@ -9,7 +9,11 @@ authors.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+base64 = { workspace = true }
 bifolio-core = { workspace = true }
+chrono = { workspace = true }
+ed25519-dalek = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

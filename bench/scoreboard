@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Bifolio Scoreboard Runner.
+
+Runs all 6 independent headless judges under `nice -n 10`, writes/updates
+`docs/SCOREBOARD.md` with the current component table (one row per component + E2E)
+and appends a timestamped history row with git SHA, mode, and binary version.
+
+Usage:
+  bench/scoreboard [--fast | --full] [--bin <path>] [--out-doc <path>] [--no-doc]
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+BENCH_DIR = Path(__file__).resolve().parent
+REPO_ROOT = BENCH_DIR.parent
+OUT_DIR = BENCH_DIR / "out"
+
+sys.path.insert(0, str(BENCH_DIR))
+from common import resolve_bifolio_bin  # noqa: E402
+
+JUDGES = [
+    {
+        "key": "format",
+        "component": "bifolio-format",
+        "script": BENCH_DIR / "judge_format.py",
+        "target_desc": "XLIFF2 valid >=99%, invalid 100%, XSD/msgfmt/FTL/Android/TMX 100%",
+    },
+    {
+        "key": "srx",
+        "component": "bifolio-srx",
+        "script": BENCH_DIR / "judge_srx.py",
+        "target_desc": "SRX XSD valid, Boundary F1 >=99% vs Okapi, >=5.0x speed",
+    },
+    {
+        "key": "icu",
+        "component": "bifolio-icu",
+        "script": BENCH_DIR / "judge_icu.py",
+        "target_desc": "CLDR 49 100%, FormatJS >=99.5%, Fluent fixtures >=99%",
+    },
+    {
+        "key": "tm",
+        "component": "bifolio-tm",
+        "script": BENCH_DIR / "judge_tm.py",
+        "target_desc": "TMX DTD valid, Recall@5 >=99%, >=2,000 qps (100k+ TUs)",
+    },
+    {
+        "key": "lqa",
+        "component": "bifolio-lqa",
+        "script": BENCH_DIR / "judge_lqa.py",
+        "target_desc": "Prec >=98%, Rec >=98%, Critical Rec 100%, SARIF 2.1.0 valid",
+    },
+    {
+        "key": "sync_licence",
+        "component": "bifolio-sync/licence",
+        "script": BENCH_DIR / "judge_sync_licence.py",
+        "target_desc": "Ed25519 crypto/tamper 100%, SDL/MQXLIFF 100%, Stripe sandbox E2E",
+    },
+    {
+        "key": "e2e",
+        "component": "bifolio-e2e",
+        "script": BENCH_DIR / "judge_e2e.py",
+        "target_desc": "External validators 100%, SARIF valid, >=5.0x Okapi tikal",
+    },
+]
+
+HISTORY_MARKER = "## Run History"
+
+
+def git_sha() -> str:
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        sha = res.stdout.strip() or "uncommitted"
+        dirty = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
+        return f"{sha}-dirty" if dirty else sha
+    except Exception:
+        return "unknown"
+
+
+def bin_version(bin_path: Path | None) -> str:
+    if bin_path is None:
+        return "missing"
+    try:
+        res = subprocess.run([str(bin_path), "--version"], capture_output=True, text=True, timeout=10)
+        out = (res.stdout or res.stderr).strip().splitlines()
+        return out[0] if out else "unknown"
+    except Exception:
+        return "unknown"
+
+
+def summarize_metrics(key: str, res: dict[str, Any]) -> str:
+    if res.get("error"):
+        return f"ERR: {str(res['error'])[:72]}"
+    m = res.get("metrics", {})
+    if key == "format":
+        return (
+            f"XLIFF2 {m.get('xliff2_valid_pct', 0)}%/{m.get('xliff2_invalid_reject_pct', 0)}%, "
+            f"XSD {m.get('xliff_xsd_valid_pct', 0)}%, PO {m.get('po_msgfmt_clean_pct', 0)}%, "
+            f"FTL {m.get('ftl_roundtrip_pct', 0)}%, XML {m.get('android_roundtrip_pct', 0)}%, "
+            f"TMX {m.get('tmx_dtd_valid_pct', 0)}%"
+        )
+    if key == "srx":
+        return (
+            f"XSD={'OK' if m.get('srx_xsd_valid') else 'FAIL'}, "
+            f"F1 {m.get('boundary_f1_pct', 0)}%, "
+            f"{m.get('speedup_vs_okapi', 0)}x Okapi"
+        )
+    if key == "icu":
+        return (
+            f"CLDR49 {m.get('cldr_plural_pass_pct', 0)}%, "
+            f"FormatJS {m.get('formatjs_agreement_pct', 0)}%, "
+            f"Fluent {m.get('fluent_fixture_match_pct', 0)}%"
+        )
+    if key == "tm":
+        return (
+            f"DTD={'OK' if m.get('tmx_dtd_valid') else 'FAIL'}, "
+            f"R@5 {m.get('recall_at_5_pct', 0)}%, "
+            f"r={m.get('score_pearson_r', 0)}, "
+            f"{m.get('qps', 0)} qps"
+        )
+    if key == "lqa":
+        return (
+            f"P {m.get('precision_pct', 0)}%, R {m.get('recall_pct', 0)}%, "
+            f"CritR {m.get('critical_recall_pct', 0)}%, "
+            f"SARIF={'OK' if m.get('sarif_valid') else 'FAIL'}"
+        )
+    if key == "sync_licence":
+        return (
+            f"Crypto {m.get('crypto_tamper_pass_pct', 0)}%, "
+            f"Mig {m.get('migration_roundtrip_pct', 0)}%, "
+            f"Stripe={'OK' if m.get('stripe_sandbox_e2e') else 'PENDING'}"
+        )
+    if key == "e2e":
+        return (
+            f"ExtVal {m.get('external_validation_pct', 0)}%, "
+            f"SARIF={'OK' if m.get('sarif_valid') else 'FAIL'}, "
+            f"{m.get('speedup_vs_okapi_tikal', 0)}x tikal"
+        )
+    return json.dumps(m)
+
+
+def extract_existing_history(doc_path: Path) -> list[str]:
+    if not doc_path.is_file():
+        return []
+    lines = doc_path.read_text(encoding="utf-8").splitlines()
+    hist_rows: list[str] = []
+    in_hist = False
+    for line in lines:
+        if line.strip() == HISTORY_MARKER:
+            in_hist = True
+            continue
+        if in_hist and line.startswith("| ") and not line.startswith("| Timestamp") and not line.startswith("|---"):
+            hist_rows.append(line)
+    return hist_rows
+
+
+def render_scoreboard_md(
+    timestamp: str,
+    sha: str,
+    version: str,
+    mode: str,
+    results: list[tuple[dict[str, Any], dict[str, Any]]],
+    existing_history: list[str],
+) -> str:
+    passed_count = sum(1 for _, r in results if r.get("passed"))
+    total_count = len(results)
+    overall_status = "PASS" if passed_count == total_count else "FAIL"
+
+    lines = [
+        "# Bifolio — Independent Headless Judge Scoreboard",
+        "",
+        f"- **Last Updated (UTC):** `{timestamp}`",
+        f"- **Git SHA:** `{sha}`",
+        f"- **Binary Version:** `{version}`",
+        f"- **Run Mode:** `{mode}`",
+        f"- **Overall Gate:** **{overall_status}** (`{passed_count}/{total_count}` judges passing)",
+        "",
+        "## Component Gate Table",
+        "",
+        "| Component | Judge | Charter Target | Current Score | Elapsed | Status |",
+        "|---|---|---|---|---|---|",
+    ]
+
+    short_summary_parts = []
+    for meta, res in results:
+        status = "PASS" if res.get("passed") else "FAIL"
+        score_str = summarize_metrics(meta["key"], res)
+        elapsed = f"{res.get('elapsed_sec', 0.0):.1f}s"
+        lines.append(
+            f"| **{meta['component']}** | `bench/{meta['script'].name}` | {meta['target_desc']} | {score_str} | {elapsed} | **{status}** |"
+        )
+        short_summary_parts.append(f"{meta['key']}={status}")
+
+    history_row = (
+        f"| {timestamp} | `{sha}` | `{version}` | `{mode}` | "
+        f"`{passed_count}/{total_count}` ({overall_status}) | {', '.join(short_summary_parts)} |"
+    )
+
+    lines.extend([
+        "",
+        HISTORY_MARKER,
+        "",
+        "| Timestamp (UTC) | Git SHA | Binary Version | Mode | Gate | Breakdown |",
+        "|---|---|---|---|---|---|",
+        *existing_history,
+        history_row,
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run all 6 Bifolio judges and update SCOREBOARD.md")
+    mode_grp = parser.add_mutually_exclusive_group()
+    mode_grp.add_argument("--fast", action="store_true", help="Run fast subset across all 6 judges")
+    mode_grp.add_argument("--full", action="store_true", help="Run full corpus benchmark across all 6 judges")
+    parser.add_argument("--bin", dest="bin_path", default=None, help="Path to bifolio CLI binary")
+    parser.add_argument(
+        "--out-doc",
+        default=str(REPO_ROOT / "docs" / "SCOREBOARD.md"),
+        help="Path to write Markdown scoreboard (default: docs/SCOREBOARD.md)",
+    )
+    parser.add_argument("--no-doc", action="store_true", help="Do not write SCOREBOARD.md; print JSON summary only")
+    args = parser.parse_args()
+
+    mode = "full" if args.full else "fast"
+    mode_flag = "--full" if args.full else "--fast"
+    bin_path = resolve_bifolio_bin(args.bin_path)
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    run_t0 = time.perf_counter()
+    results: list[tuple[dict[str, Any], dict[str, Any]]] = []
+
+    print(f"[scoreboard] Running {len(JUDGES)} judges in --{mode} mode (bin={bin_path})...", flush=True)
+
+    for meta in JUDGES:
+        out_json = OUT_DIR / f"judge_{meta['key']}_{mode}.json"
+        cmd = ["nice", "-n", "10", sys.executable, str(meta["script"]), mode_flag, "--out", str(out_json)]
+        if bin_path is not None:
+            cmd.extend(["--bin", str(bin_path)])
+
+        print(f"[scoreboard] -> {meta['script'].name} ({mode})...", flush=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        parsed: dict[str, Any]
+        if out_json.is_file():
+            parsed = json.loads(out_json.read_text(encoding="utf-8"))
+        else:
+            try:
+                parsed = json.loads(proc.stdout)
+            except Exception:
+                parsed = {
+                    "judge": meta["script"].stem,
+                    "component": meta["component"],
+                    "mode": mode,
+                    "passed": False,
+                    "metrics": {},
+                    "elapsed_sec": 0.0,
+                    "error": f"judge crashed rc={proc.returncode}: {proc.stderr[:240]}",
+                }
+        status = "PASS" if parsed.get("passed") else "FAIL"
+        print(
+            f"[scoreboard]    {meta['component']}: {status} ({parsed.get('elapsed_sec', 0)}s) — {summarize_metrics(meta['key'], parsed)}",
+            flush=True,
+        )
+        results.append((meta, parsed))
+
+    timestamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sha = git_sha()
+    ver = bin_version(bin_path)
+
+    if not args.no_doc:
+        doc_path = Path(args.out_doc)
+        doc_path.parent.mkdir(parents=True, exist_ok=True)
+        existing_hist = extract_existing_history(doc_path)
+        md = render_scoreboard_md(timestamp, sha, ver, mode, results, existing_hist)
+        doc_path.write_text(md, encoding="utf-8")
+        print(f"[scoreboard] Updated {doc_path}", flush=True)
+
+    passed_all = all(r.get("passed") for _, r in results)
+    summary = {
+        "timestamp": timestamp,
+        "git_sha": sha,
+        "version": ver,
+        "mode": mode,
+        "passed": passed_all,
+        "passed_judges": sum(1 for _, r in results if r.get("passed")),
+        "total_judges": len(results),
+        "elapsed_sec": round(time.perf_counter() - run_t0, 2),
+        "judges": {meta["key"]: {"passed": r.get("passed"), "metrics": r.get("metrics"), "error": r.get("error")} for meta, r in results},
+    }
+    (OUT_DIR / f"scoreboard_{mode}.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=2), flush=True)
+    return 0 if passed_all else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

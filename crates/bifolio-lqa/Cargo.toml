@@ -10,6 +10,8 @@ rust-version.workspace = true
 
 [dependencies]
 bifolio-core = { workspace = true }
+bifolio-icu = { workspace = true }
+regex = { workspace = true }
 
 [lints]
 workspace = true

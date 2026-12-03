@@ -4,8 +4,8 @@ Strict directory ownership prevents merge collisions across parallel agents. Eac
 
 | Workstream | Owner Role | Owned Paths (Exclusive Write Scope) | Target Milestone | Status |
 |---|---|---|---|---|
-| **WS-0: Architecture & Contracts** | `architect` | `docs/PICK.md`, `docs/CHARTER.md`, `docs/WORKSTREAMS.md`, `docs/STATUS.md`, `Cargo.toml`, `crates/bifolio-core/**`, `.gitignore` | Foundation (Commits 1–2) | Done |
-| **WS-1: Judges & Public Corpora** | `judge-builder` | `bench/**` (scripts, judge runners, fixtures; `bench/tools/` & `bench/corpus/` gitignored) | M1 → M3 | Planned |
+| **WS-0: Architecture, Spine & Contracts** | `architect` | `docs/PICK.md`, `docs/CHARTER.md`, `docs/CLI_CONTRACT.md`, `docs/WORKSTREAMS.md`, `docs/STATUS.md`, `.github/**`, `Cargo.toml`, `crates/bifolio-core/**`, `.gitignore` | Foundation + Spine (Commits 1–3) | Done |
+| **WS-1: Judges & Public Corpora** | `judge-rig` → `architect` | `bench/**` (scripts, judge runners, helpers; `bench/tools/` & `bench/corpus/` gitignored) | M1 → M3 (Baseline Complete) | Done (Baseline) |
 | **WS-2: Format Codec Engine** | `format-eng` | `crates/bifolio-format/**` | M1 → M2 | Planned |
 | **WS-3: SRX & ICU/Fluent Engines** | `icu-srx-eng` | `crates/bifolio-srx/**`, `crates/bifolio-icu/**` | M1 | Planned |
 | **WS-4: TM & Terminology Engine** | `tm-eng` | `crates/bifolio-tm/**` | M1 | Planned |

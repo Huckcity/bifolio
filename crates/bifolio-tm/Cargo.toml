@@ -10,6 +10,8 @@ rust-version.workspace = true
 
 [dependencies]
 bifolio-core = { workspace = true }
+rusqlite = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

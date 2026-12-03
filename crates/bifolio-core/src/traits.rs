@@ -48,7 +48,12 @@ pub trait IcuEngine {
 
     /// Evaluate the CLDR 49 cardinal (`ordinal == false`) or ordinal (`ordinal == true`) plural
     /// category for a numeric operand in `locale`.
-    fn plural_category(&self, locale: &LocaleId, value: f64, ordinal: bool) -> Result<PluralCategory>;
+    fn plural_category(
+        &self,
+        locale: &LocaleId,
+        value: f64,
+        ordinal: bool,
+    ) -> Result<PluralCategory>;
 
     /// Extract all printf, ICU, Fluent, Android, Apple, mustache, and inline markup placeholders.
     fn extract_placeholders(&self, input: &str) -> Vec<Placeholder>;

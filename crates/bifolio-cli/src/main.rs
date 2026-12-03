@@ -1,6 +1,1256 @@
-//! Bifolio unified CLI entrypoint (stub — implemented in WS-7).
+//! Unified cross-platform `bifolio` CLI implementing `docs/CLI_CONTRACT.md`.
 
-fn main() {
-    let _tier = bifolio_core::LicenceTier::Free;
-    todo!("WS-7: implement bifolio CLI");
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use bifolio_core::{
+    BifolioError, Document, FileUnit, FormatCodec, Glossary, IcuEngine, LicenceStatus,
+    LicenceVerifier, LocaleId, LqaChecker, LqaConfig, LqaSeverity, MatchOrigin, Placeholder,
+    Result, RichText, Segment, SegmentState, Segmenter, SourceFormat, TmQuery, TmStore,
+    TranslationUnit,
+};
+use bifolio_format::{
+    MultiFormatCodec, emit_tmx_units, parse_ftl_summary, parse_tbx_glossary, parse_tmx_units,
+};
+use bifolio_icu::DefaultIcuEngine;
+use bifolio_licence::Ed25519LicenceVerifier;
+use bifolio_lqa::DefaultLqaChecker;
+use bifolio_srx::SrxSegmenter;
+use bifolio_tm::SqliteTmStore;
+use chrono::Utc;
+use clap::{Parser, Subcommand};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "bifolio",
+    version,
+    about = "Bifolio — Localization, Translation Memory, ICU/Fluent & Automated LQA CLI"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+enum Commands {
+    /// Parse a localization file and emit Bifolio Document IR
+    Inspect {
+        file: PathBuf,
+        #[arg(long, default_value = "auto")]
+        format: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Extract a localization file into OASIS XLIFF 2.1
+    Extract {
+        file: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        #[arg(long, default_value = "auto")]
+        format: String,
+        #[arg(long)]
+        source_locale: Option<String>,
+        #[arg(long)]
+        target_locale: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Reconstruct a target native file from XLIFF 2.1
+    Reconstruct {
+        xlf: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        #[arg(long, default_value = "auto")]
+        format: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Lossless parse -> emit roundtrip in the same format
+    Roundtrip {
+        file: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        #[arg(long, default_value = "auto")]
+        format: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Segment text using LISA SRX 2.0 rules
+    Segment {
+        #[arg(long, default_value = "en")]
+        locale: String,
+        #[arg(long)]
+        srx: Option<PathBuf>,
+        #[arg(long)]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        stdin: bool,
+        #[arg(long)]
+        batch: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export built-in default LISA SRX 2.0 XML ruleset
+    SrxExport {
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Parse and validate ICU MessageFormat strings (single or JSONL batch)
+    IcuParse {
+        #[arg(long)]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        stdin: bool,
+        #[arg(long)]
+        batch: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Evaluate CLDR 49 cardinal or ordinal plural rules
+    IcuPlural {
+        #[arg(long, default_value = "en")]
+        locale: String,
+        #[arg(long, default_value = "cardinal")]
+        kind: String,
+        #[arg(long)]
+        input: Option<PathBuf>,
+        #[arg(long)]
+        stdin: bool,
+        #[arg(long)]
+        batch: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Parse Mozilla Fluent .ftl files and emit message/term summaries & diagnostics
+    FtlParse {
+        file: Option<PathBuf>,
+        #[arg(long)]
+        batch: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Import TMX 1.4b units into a SQLite TM database
+    TmImport {
+        tmx: PathBuf,
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export SQLite TM database to DTD-valid TMX 1.4b
+    TmExport {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        #[arg(long)]
+        source: Option<String>,
+        #[arg(long)]
+        target: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Query SQLite TM for exact & fuzzy matches (single or JSONL batch)
+    TmQuery {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        source: String,
+        #[arg(long)]
+        target: String,
+        #[arg(long)]
+        text: Option<String>,
+        #[arg(long)]
+        batch: Option<PathBuf>,
+        #[arg(long, default_value_t = 50)]
+        min_score: u8,
+        #[arg(long, default_value_t = 5)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Compute CAT leverage & word-count matrix for a file against a SQLite TM
+    TmAnalyze {
+        file: PathBuf,
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long, default_value = "auto")]
+        format: String,
+        #[arg(long, default_value_t = 50)]
+        min_score: u8,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run automated Localization QA checks with MQM & optional SARIF 2.1.0 output
+    Lqa {
+        file: Option<PathBuf>,
+        #[arg(long)]
+        glossary: Option<PathBuf>,
+        #[arg(long, default_value = "auto")]
+        format: String,
+        #[arg(long)]
+        sarif: Option<PathBuf>,
+        #[arg(long)]
+        batch: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// End-to-end localization pipeline: ingest -> segment -> TM leverage/pretranslate -> LQA -> reconstruct
+    Pipeline {
+        input_dir: PathBuf,
+        #[arg(long)]
+        tm: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        glossary: Option<PathBuf>,
+        #[arg(long)]
+        locale: Option<String>,
+        #[arg(long)]
+        sarif: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Offline Ed25519 licence verification and status
+    Licence {
+        #[command(subcommand)]
+        action: LicenceAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum LicenceAction {
+    /// Verify an encoded Bifolio licence token
+    Verify {
+        key: String,
+        #[arg(long)]
+        now: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check current active licence status
+    Status {
+        #[arg(long)]
+        key: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<ExitCode> {
+    let codec = MultiFormatCodec;
+    let segmenter = SrxSegmenter;
+    let icu = DefaultIcuEngine;
+    let lqa = DefaultLqaChecker;
+
+    match cli.command {
+        Commands::Inspect { file, format, json } => {
+            let bytes = fs::read(&file)?;
+            let fmt = resolve_format(&format, &file)?;
+            let doc = codec.parse(&bytes, fmt)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&doc)?);
+            } else {
+                println!(
+                    "format={:?} source={} target={:?} files={} segments={}",
+                    doc.source_format,
+                    doc.source_locale,
+                    doc.target_locale,
+                    doc.files.len(),
+                    doc.total_segments()
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Extract {
+            file,
+            output,
+            format,
+            source_locale,
+            target_locale,
+            json,
+        } => {
+            let bytes = fs::read(&file)?;
+            let fmt = resolve_format(&format, &file)?;
+            let mut doc = codec.parse(&bytes, fmt)?;
+            if let Some(sl) = source_locale {
+                doc.source_locale = LocaleId::parse(&sl)?;
+            }
+            if let Some(tl) = target_locale {
+                doc.target_locale = Some(LocaleId::parse(&tl)?);
+            }
+            let out_bytes = codec.emit(&doc, SourceFormat::Xliff21)?;
+            if let Some(parent) = output.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&output, out_bytes)?;
+            let units: usize = doc.files.iter().map(|f| f.units.len()).sum();
+            let segments = doc.total_segments();
+            if json {
+                let res = serde_json::json!({
+                    "ok": true,
+                    "input": file.display().to_string(),
+                    "output": output.display().to_string(),
+                    "format": fmt,
+                    "units": units,
+                    "segments": segments
+                });
+                println!("{}", serde_json::to_string_pretty(&res)?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Reconstruct {
+            xlf,
+            output,
+            format,
+            json,
+        } => {
+            let bytes = fs::read(&xlf)?;
+            let doc = codec.parse(&bytes, SourceFormat::Xliff21)?;
+            let out_fmt = resolve_format(&format, &output)?;
+            let out_bytes = codec.emit(&doc, out_fmt)?;
+            if let Some(parent) = output.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&output, out_bytes)?;
+            let units: usize = doc.files.iter().map(|f| f.units.len()).sum();
+            let segments = doc.total_segments();
+            if json {
+                let res = serde_json::json!({
+                    "ok": true,
+                    "input": xlf.display().to_string(),
+                    "output": output.display().to_string(),
+                    "format": out_fmt,
+                    "units": units,
+                    "segments": segments
+                });
+                println!("{}", serde_json::to_string_pretty(&res)?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Roundtrip {
+            file,
+            output,
+            format,
+            json,
+        } => {
+            let bytes = fs::read(&file)?;
+            let fmt = resolve_format(&format, &file)?;
+            let doc = codec.parse(&bytes, fmt)?;
+            let out_bytes = codec.emit(&doc, fmt)?;
+            if let Some(parent) = output.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&output, out_bytes)?;
+            let units: usize = doc.files.iter().map(|f| f.units.len()).sum();
+            let segments = doc.total_segments();
+            if json {
+                let res = serde_json::json!({
+                    "ok": true,
+                    "input": file.display().to_string(),
+                    "output": output.display().to_string(),
+                    "format": fmt,
+                    "units": units,
+                    "segments": segments
+                });
+                println!("{}", serde_json::to_string_pretty(&res)?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Segment {
+            locale,
+            srx: _,
+            input,
+            stdin,
+            batch,
+            json,
+        } => {
+            let default_loc = LocaleId::parse(&locale)?;
+            if let Some(batch_path) = batch {
+                let t0 = Instant::now();
+                let raw = fs::read_to_string(&batch_path)?;
+                #[derive(Deserialize)]
+                struct SegReq {
+                    id: String,
+                    locale: Option<String>,
+                    text: String,
+                }
+                let mut results = Vec::new();
+                for line in raw.lines().filter(|l| !l.trim().is_empty()) {
+                    let req: SegReq = serde_json::from_str(line)?;
+                    let loc = match req.locale {
+                        Some(l) => LocaleId::parse(&l)?,
+                        None => default_loc.clone(),
+                    };
+                    let seg_res = segmenter.segment(&req.text, &loc)?;
+                    results.push(serde_json::json!({
+                        "id": req.id,
+                        "locale": loc.canonical(),
+                        "segments": seg_res.segments
+                    }));
+                }
+                let out = serde_json::json!({
+                    "results": results,
+                    "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0
+                });
+                println!("{}", serde_json::to_string(&out)?);
+            } else {
+                let text = read_input_text(input, stdin)?;
+                let seg_res = segmenter.segment(&text, &default_loc)?;
+                if json {
+                    let out = serde_json::json!({
+                        "locale": seg_res.locale.canonical(),
+                        "segments": seg_res.segments
+                    });
+                    println!("{}", serde_json::to_string_pretty(&out)?);
+                } else {
+                    for s in seg_res.segments {
+                        println!("{}", s.text);
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::SrxExport { output, json } => {
+            if let Some(parent) = output.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&output, SrxSegmenter::export_default_srx())?;
+            if json {
+                let out = serde_json::json!({
+                    "ok": true,
+                    "output": output.display().to_string(),
+                    "language_rules": 2
+                });
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::IcuParse {
+            input,
+            stdin,
+            batch,
+            json: _,
+        } => {
+            #[derive(Deserialize)]
+            struct IcuReq {
+                id: String,
+                message: String,
+            }
+            #[derive(Serialize)]
+            struct IcuRes {
+                id: String,
+                ok: bool,
+                placeholders: Vec<Placeholder>,
+                error: Option<String>,
+            }
+            let raw = if let Some(bp) = batch {
+                fs::read_to_string(bp)?
+            } else {
+                read_input_text(input, stdin)?
+            };
+
+            let mut results = Vec::new();
+            let non_empty: Vec<&str> = raw.lines().filter(|l| !l.trim().is_empty()).collect();
+            let is_jsonl = !non_empty.is_empty()
+                && non_empty
+                    .first()
+                    .is_some_and(|l| serde_json::from_str::<IcuReq>(l).is_ok());
+
+            if is_jsonl {
+                for line in non_empty {
+                    let req: IcuReq = serde_json::from_str(line)?;
+                    let placeholders = icu.extract_placeholders(&req.message);
+                    match icu.validate_icu(&req.message) {
+                        Ok(()) => results.push(IcuRes {
+                            id: req.id,
+                            ok: true,
+                            placeholders,
+                            error: None,
+                        }),
+                        Err(err) => results.push(IcuRes {
+                            id: req.id,
+                            ok: false,
+                            placeholders,
+                            error: Some(err.to_string()),
+                        }),
+                    }
+                }
+            } else {
+                let placeholders = icu.extract_placeholders(&raw);
+                match icu.validate_icu(&raw) {
+                    Ok(()) => results.push(IcuRes {
+                        id: "0".to_string(),
+                        ok: true,
+                        placeholders,
+                        error: None,
+                    }),
+                    Err(err) => results.push(IcuRes {
+                        id: "0".to_string(),
+                        ok: false,
+                        placeholders,
+                        error: Some(err.to_string()),
+                    }),
+                }
+            }
+
+            let out = serde_json::json!({ "results": results });
+            println!("{}", serde_json::to_string(&out)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::IcuPlural {
+            locale,
+            kind,
+            input,
+            stdin,
+            batch,
+            json: _,
+        } => {
+            if let Some(batch_path) = batch {
+                #[derive(Deserialize)]
+                struct PluralBatchReq {
+                    locale: String,
+                    kind: String,
+                    values: Vec<serde_json::Value>,
+                }
+                let raw = fs::read_to_string(&batch_path)?;
+                let mut results = Vec::new();
+                for line in raw.lines().filter(|l| !l.trim().is_empty()) {
+                    let req: PluralBatchReq = serde_json::from_str(line)?;
+                    let loc = LocaleId::parse(&req.locale)?;
+                    let ordinal = req.kind.eq_ignore_ascii_case("ordinal");
+                    let cases = eval_plural_values(&icu, &loc, ordinal, &req.values)?;
+                    results.push(serde_json::json!({
+                        "locale": loc.canonical(),
+                        "kind": if ordinal { "ordinal" } else { "cardinal" },
+                        "cases": cases
+                    }));
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({ "results": results }))?
+                );
+            } else {
+                let loc = LocaleId::parse(&locale)?;
+                let ordinal = kind.eq_ignore_ascii_case("ordinal");
+                let raw = read_input_text(input, stdin)?;
+                let parsed: serde_json::Value = serde_json::from_str(&raw)?;
+                let values = if let Some(arr) = parsed.as_array() {
+                    arr.clone()
+                } else if let Some(arr) = parsed.get("values").and_then(|v| v.as_array()) {
+                    arr.clone()
+                } else {
+                    return Err(BifolioError::InvalidArgument(
+                        "expected JSON array of numbers or {\"values\": [...]}".into(),
+                    ));
+                };
+                let results = eval_plural_values(&icu, &loc, ordinal, &values)?;
+                let out = serde_json::json!({
+                    "locale": loc.canonical(),
+                    "kind": if ordinal { "ordinal" } else { "cardinal" },
+                    "results": results
+                });
+                println!("{}", serde_json::to_string(&out)?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::FtlParse {
+            file,
+            batch,
+            json: _,
+        } => {
+            if let Some(batch_path) = batch {
+                #[derive(Deserialize)]
+                struct FtlReq {
+                    id: String,
+                    path: Option<PathBuf>,
+                    source: Option<String>,
+                }
+                let raw = fs::read_to_string(&batch_path)?;
+                let mut results = Vec::new();
+                for line in raw.lines().filter(|l| !l.trim().is_empty()) {
+                    let req: FtlReq = serde_json::from_str(line)?;
+                    let src = match (req.source, req.path) {
+                        (Some(s), _) => s,
+                        (None, Some(p)) => fs::read_to_string(p)?,
+                        (None, None) => String::new(),
+                    };
+                    let summary = parse_ftl_summary(&src);
+                    results.push(serde_json::json!({
+                        "id": req.id,
+                        "ok": summary.ok,
+                        "messages": summary.messages,
+                        "terms": summary.terms,
+                        "diagnostics": summary.diagnostics
+                    }));
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({ "results": results }))?
+                );
+            } else if let Some(path) = file {
+                let src = fs::read_to_string(&path)?;
+                let summary = parse_ftl_summary(&src);
+                let out = serde_json::json!({
+                    "ok": summary.ok,
+                    "file": path.display().to_string(),
+                    "messages": summary.messages,
+                    "terms": summary.terms,
+                    "diagnostics": summary.diagnostics
+                });
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            } else {
+                return Err(BifolioError::InvalidArgument(
+                    "provide either <file> or --batch <jsonl>".into(),
+                ));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::TmImport { tmx, db, json } => {
+            let t0 = Instant::now();
+            let raw = fs::read_to_string(&tmx)?;
+            let units = parse_tmx_units(&raw)?;
+            let mut store = SqliteTmStore::open(&db)?;
+            let imported = store.insert_batch(&units)?;
+            let total = store.count()?;
+            if json {
+                let out = serde_json::json!({
+                    "ok": true,
+                    "db": db.display().to_string(),
+                    "imported": imported,
+                    "total": total,
+                    "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0
+                });
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::TmExport {
+            db,
+            output,
+            source,
+            target,
+            json,
+        } => {
+            let store = SqliteTmStore::open(&db)?;
+            let src_loc = source.as_deref().map(LocaleId::parse).transpose()?;
+            let trg_loc = target.as_deref().map(LocaleId::parse).transpose()?;
+            let units = store.export_units(src_loc.as_ref(), trg_loc.as_ref())?;
+            let header_src = src_loc
+                .or_else(|| units.first().map(|u| u.source_locale.clone()))
+                .unwrap_or(LocaleId::parse("en")?);
+            let tmx_str = emit_tmx_units(&units, &header_src);
+            if let Some(parent) = output.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&output, tmx_str)?;
+            if json {
+                let out = serde_json::json!({
+                    "ok": true,
+                    "db": db.display().to_string(),
+                    "output": output.display().to_string(),
+                    "exported": units.len()
+                });
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::TmQuery {
+            db,
+            source,
+            target,
+            text,
+            batch,
+            min_score,
+            limit,
+            json: _,
+        } => {
+            let store = SqliteTmStore::open(&db)?;
+            let src_loc = LocaleId::parse(&source)?;
+            let trg_loc = LocaleId::parse(&target)?;
+            if let Some(batch_path) = batch {
+                #[derive(Deserialize)]
+                struct QueryReq {
+                    id: String,
+                    text: String,
+                }
+                let raw = fs::read_to_string(&batch_path)?;
+                let reqs: Vec<QueryReq> = raw
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .map(serde_json::from_str)
+                    .collect::<std::result::Result<_, _>>()?;
+                let t0 = Instant::now();
+                let mut results = Vec::with_capacity(reqs.len());
+                for req in &reqs {
+                    let q = TmQuery {
+                        source: RichText::plain(req.text.clone()),
+                        source_locale: src_loc.clone(),
+                        target_locale: trg_loc.clone(),
+                        prev_context: None,
+                        next_context: None,
+                        key_context: None,
+                        min_score,
+                        max_results: limit,
+                        domain: None,
+                    };
+                    let matches = store.query(&q)?;
+                    results.push(serde_json::json!({
+                        "id": req.id,
+                        "query": req.text,
+                        "matches": matches
+                    }));
+                }
+                let secs = t0.elapsed().as_secs_f64();
+                let qps = if secs > 0.0 {
+                    reqs.len() as f64 / secs
+                } else {
+                    0.0
+                };
+                let out = serde_json::json!({
+                    "results": results,
+                    "total_queries": reqs.len(),
+                    "elapsed_ms": secs * 1000.0,
+                    "qps": qps
+                });
+                println!("{}", serde_json::to_string(&out)?);
+            } else {
+                let q_text = text.unwrap_or_default();
+                let t0 = Instant::now();
+                let q = TmQuery {
+                    source: RichText::plain(q_text.clone()),
+                    source_locale: src_loc,
+                    target_locale: trg_loc,
+                    prev_context: None,
+                    next_context: None,
+                    key_context: None,
+                    min_score,
+                    max_results: limit,
+                    domain: None,
+                };
+                let matches = store.query(&q)?;
+                let out = serde_json::json!({
+                    "query": q_text,
+                    "matches": matches,
+                    "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0
+                });
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::TmAnalyze {
+            file,
+            db,
+            format,
+            min_score,
+            json: _,
+        } => {
+            let store = SqliteTmStore::open(&db)?;
+            let bytes = fs::read(&file)?;
+            let fmt = resolve_format(&format, &file)?;
+            let doc = codec.parse(&bytes, fmt)?;
+            let report = store.leverage(&doc, min_score)?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Lqa {
+            file,
+            glossary,
+            format,
+            sarif,
+            batch,
+            json,
+        } => {
+            let gloss: Option<Glossary> = match glossary {
+                Some(ref gp) => Some(parse_tbx_glossary(&fs::read_to_string(gp)?)?),
+                None => None,
+            };
+            let cfg = LqaConfig::default();
+
+            if let Some(batch_path) = batch {
+                #[derive(Deserialize)]
+                struct LqaCase {
+                    id: String,
+                    file: Option<PathBuf>,
+                    format: Option<String>,
+                    source_locale: Option<String>,
+                    target_locale: Option<String>,
+                    source: Option<String>,
+                    target: Option<String>,
+                    max_length: Option<usize>,
+                    key: Option<String>,
+                }
+                let t0 = Instant::now();
+                let raw = fs::read_to_string(&batch_path)?;
+                let mut results = Vec::new();
+                let mut sarif_results = Vec::new();
+                let mut sarif_rules = Vec::new();
+                let mut seen_rule_ids = std::collections::BTreeSet::new();
+                for line in raw.lines().filter(|l| !l.trim().is_empty()) {
+                    let case: LqaCase = serde_json::from_str(line)?;
+                    let artifact_uri = case
+                        .file
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| case.id.clone());
+                    let doc = if let Some(fp) = case.file {
+                        let bytes = fs::read(&fp)?;
+                        let fmt = resolve_format(case.format.as_deref().unwrap_or("auto"), &fp)?;
+                        codec.parse(&bytes, fmt)?
+                    } else {
+                        let src_loc =
+                            LocaleId::parse(case.source_locale.as_deref().unwrap_or("en"))?;
+                        let trg_loc =
+                            LocaleId::parse(case.target_locale.as_deref().unwrap_or("de"))?;
+                        Document {
+                            id: case.id.clone(),
+                            source_format: SourceFormat::Xliff21,
+                            source_locale: src_loc,
+                            target_locale: Some(trg_loc),
+                            files: vec![FileUnit {
+                                id: "f1".to_string(),
+                                original_path: case.id.clone(),
+                                source_locale: None,
+                                target_locale: None,
+                                units: vec![TranslationUnit {
+                                    id: "u1".to_string(),
+                                    key: case.key,
+                                    context: None,
+                                    segments: vec![Segment {
+                                        id: "s1".to_string(),
+                                        unit_id: Some("u1".to_string()),
+                                        source: RichText::plain(case.source.unwrap_or_default()),
+                                        target: case.target.map(RichText::plain),
+                                        state: SegmentState::Translated,
+                                        sub_state: None,
+                                        locked: false,
+                                        approved: false,
+                                        match_origin: None,
+                                        match_score: None,
+                                        notes: Vec::new(),
+                                        metadata: BTreeMap::new(),
+                                    }],
+                                    notes: Vec::new(),
+                                    plurals: None,
+                                    max_length: case.max_length,
+                                    max_width_px: None,
+                                    translate: true,
+                                    metadata: BTreeMap::new(),
+                                }],
+                                skeleton: None,
+                                metadata: BTreeMap::new(),
+                            }],
+                            skeleton: None,
+                            metadata: BTreeMap::new(),
+                        }
+                    };
+                    let report = lqa.check(&doc, &cfg, gloss.as_ref())?;
+                    if sarif.is_some() {
+                        let sr = lqa.to_sarif(&report, &artifact_uri);
+                        if let Some(run) = sr.runs.into_iter().next() {
+                            for rule in run.tool.driver.rules {
+                                if seen_rule_ids.insert(rule.id.clone()) {
+                                    sarif_rules.push(rule);
+                                }
+                            }
+                            sarif_results.extend(run.results);
+                        }
+                    }
+                    results.push(serde_json::json!({
+                        "id": case.id,
+                        "report": report
+                    }));
+                }
+                if let Some(sarif_path) = sarif {
+                    let mut sarif_doc = lqa.to_sarif(
+                        &bifolio_core::LqaReport {
+                            document_id: "batch".to_string(),
+                            source_locale: LocaleId::parse("en")?,
+                            target_locale: None,
+                            checked_segments: results.len(),
+                            checked_words: 0,
+                            issues: Vec::new(),
+                            counts_by_severity: BTreeMap::new(),
+                            counts_by_category: BTreeMap::new(),
+                            mqm_score: 100.0,
+                            passed: true,
+                        },
+                        "batch",
+                    );
+                    if let Some(run) = sarif_doc.runs.first_mut() {
+                        run.tool.driver.rules = sarif_rules;
+                        run.results = sarif_results;
+                    }
+                    if let Some(parent) = sarif_path.parent()
+                        && !parent.as_os_str().is_empty()
+                    {
+                        fs::create_dir_all(parent)?;
+                    }
+                    fs::write(&sarif_path, serde_json::to_string_pretty(&sarif_doc)?)?;
+                }
+                let out = serde_json::json!({
+                    "results": results,
+                    "total_cases": results.len(),
+                    "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0
+                });
+                println!("{}", serde_json::to_string(&out)?);
+                return Ok(ExitCode::SUCCESS);
+            }
+
+            let file_path = file.ok_or_else(|| {
+                BifolioError::InvalidArgument("provide <file> or --batch <jsonl>".into())
+            })?;
+            let bytes = fs::read(&file_path)?;
+            let fmt = resolve_format(&format, &file_path)?;
+            let doc = codec.parse(&bytes, fmt)?;
+            let report = lqa.check(&doc, &cfg, gloss.as_ref())?;
+            if let Some(sarif_path) = sarif {
+                let sarif_report = lqa.to_sarif(&report, &file_path.display().to_string());
+                if let Some(parent) = sarif_path.parent()
+                    && !parent.as_os_str().is_empty()
+                {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(&sarif_path, serde_json::to_string_pretty(&sarif_report)?)?;
+            }
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!(
+                    "passed={} mqm={:.1} issues={}",
+                    report.passed,
+                    report.mqm_score,
+                    report.issues.len()
+                );
+            }
+            Ok(if report.passed {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(2)
+            })
+        }
+        Commands::Pipeline {
+            input_dir,
+            tm,
+            out,
+            glossary,
+            locale,
+            sarif,
+            json,
+        } => {
+            let t0 = Instant::now();
+            fs::create_dir_all(&out)?;
+
+            let mut store = if tm
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("tmx"))
+            {
+                let mut s = SqliteTmStore::open_in_memory()?;
+                let tmx_units = parse_tmx_units(&fs::read_to_string(&tm)?)?;
+                s.insert_batch(&tmx_units)?;
+                s
+            } else {
+                SqliteTmStore::open(&tm)?
+            };
+            let tm_units = store.count()?;
+
+            let gloss: Option<Glossary> = match glossary {
+                Some(ref gp) => Some(parse_tbx_glossary(&fs::read_to_string(gp)?)?),
+                None => None,
+            };
+            let target_override = locale.as_deref().map(LocaleId::parse).transpose()?;
+
+            let mut discovered = Vec::new();
+            collect_files(&input_dir, &mut discovered)?;
+            discovered.sort();
+
+            let cfg = LqaConfig::default();
+            let mut total_segments = 0usize;
+            let mut pretranslated_segments = 0usize;
+            let mut lqa_issues = 0usize;
+            let mut lqa_critical_or_error = 0usize;
+            let mut file_summaries = Vec::new();
+            let mut all_sarif_results = Vec::new();
+
+            for path in discovered {
+                let Some(fmt) = SourceFormat::from_path_hint(&path.display().to_string()) else {
+                    continue;
+                };
+                if matches!(fmt, SourceFormat::Tmx14b | SourceFormat::TbxV3) {
+                    continue;
+                }
+                let bytes = fs::read(&path)?;
+                let mut doc = codec.parse(&bytes, fmt)?;
+                if let Some(ref tl) = target_override {
+                    doc.target_locale = Some(tl.clone());
+                }
+
+                // 1. SRX segmentation check + TM pre-translation on untranslated segments
+                let target_loc = doc
+                    .target_locale
+                    .clone()
+                    .unwrap_or_else(|| doc.source_locale.clone());
+                for file in &mut doc.files {
+                    for unit in &mut file.units {
+                        for seg in &mut unit.segments {
+                            let _ = segmenter.segment(&seg.source.plain_text(), &doc.source_locale);
+                            if seg.target.as_ref().is_none_or(RichText::is_empty) {
+                                let q = TmQuery {
+                                    source: seg.source.clone(),
+                                    source_locale: doc.source_locale.clone(),
+                                    target_locale: target_loc.clone(),
+                                    prev_context: None,
+                                    next_context: None,
+                                    key_context: unit.key.clone(),
+                                    min_score: 75,
+                                    max_results: 1,
+                                    domain: None,
+                                };
+                                if let Some(best) = store.query(&q)?.into_iter().next() {
+                                    seg.target = Some(best.target);
+                                    seg.match_origin = Some(MatchOrigin::Tm);
+                                    seg.match_score = Some(best.score);
+                                    seg.state = SegmentState::Translated;
+                                    pretranslated_segments += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                let lev = store.leverage(&doc, 50)?;
+                let report = lqa.check(&doc, &cfg, gloss.as_ref())?;
+                lqa_issues += report.issues.len();
+                lqa_critical_or_error += report
+                    .issues
+                    .iter()
+                    .filter(|i| matches!(i.severity, LqaSeverity::Critical | LqaSeverity::Error))
+                    .count();
+
+                let rel = path.strip_prefix(&input_dir).unwrap_or(&path);
+                let out_path = out.join(rel);
+                if let Some(parent) = out_path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                let emitted = codec.emit(&doc, fmt)?;
+                fs::write(&out_path, emitted)?;
+
+                if sarif.is_some() {
+                    let sr = lqa.to_sarif(&report, &rel.display().to_string());
+                    if let Some(run) = sr.runs.into_iter().next() {
+                        all_sarif_results.extend(run.results);
+                    }
+                }
+
+                let segs = doc.total_segments();
+                total_segments += segs;
+                file_summaries.push(serde_json::json!({
+                    "input": rel.display().to_string(),
+                    "output": out_path.display().to_string(),
+                    "format": fmt,
+                    "segments": segs,
+                    "lqa_passed": report.passed,
+                    "issues": report.issues.len(),
+                    "leverage_savings_pct": lev.estimated_savings_pct
+                }));
+            }
+
+            if let Some(sarif_path) = sarif {
+                let mut sarif_doc = lqa.to_sarif(
+                    &bifolio_core::LqaReport {
+                        document_id: "pipeline".to_string(),
+                        source_locale: LocaleId::parse("en")?,
+                        target_locale: target_override,
+                        checked_segments: total_segments,
+                        checked_words: 0,
+                        issues: Vec::new(),
+                        counts_by_severity: BTreeMap::new(),
+                        counts_by_category: BTreeMap::new(),
+                        mqm_score: 100.0,
+                        passed: lqa_critical_or_error == 0,
+                    },
+                    "pipeline",
+                );
+                if let Some(run) = sarif_doc.runs.first_mut() {
+                    run.results = all_sarif_results;
+                }
+                fs::write(&sarif_path, serde_json::to_string_pretty(&sarif_doc)?)?;
+            }
+
+            // Keep `store` mutable borrow clean in case future pre-save commits back to TM
+            let _ = &mut store;
+
+            let summary = serde_json::json!({
+                "ok": true,
+                "files_processed": file_summaries.len(),
+                "total_segments": total_segments,
+                "tm_units": tm_units,
+                "pretranslated_segments": pretranslated_segments,
+                "lqa_issues": lqa_issues,
+                "lqa_critical_or_error": lqa_critical_or_error,
+                "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0,
+                "files": file_summaries
+            });
+            if json {
+                println!("{}", serde_json::to_string_pretty(&summary)?);
+            } else {
+                println!(
+                    "pipeline ok: files={} segments={} pretranslated={} lqa_issues={}",
+                    file_summaries.len(),
+                    total_segments,
+                    pretranslated_segments,
+                    lqa_issues
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Licence { action } => {
+            let verifier = Ed25519LicenceVerifier::default();
+            match action {
+                LicenceAction::Verify { key, now, json } => {
+                    let ts = now.unwrap_or_else(|| Utc::now().to_rfc3339());
+                    let status = verifier.verify(&key, &ts);
+                    let valid = matches!(
+                        status,
+                        LicenceStatus::Valid(_)
+                            | LicenceStatus::Expired {
+                                grace_days_remaining: 1..,
+                                ..
+                            }
+                    );
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&status)?);
+                    } else {
+                        println!("{status:?}");
+                    }
+                    Ok(if valid {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::from(2)
+                    })
+                }
+                LicenceAction::Status { key, json } => {
+                    let env_key = key.or_else(|| std::env::var("BIFOLIO_LICENCE_KEY").ok());
+                    let status = match env_key {
+                        Some(k) => verifier.verify(&k, &Utc::now().to_rfc3339()),
+                        None => LicenceStatus::Missing,
+                    };
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&status)?);
+                    } else {
+                        println!("{status:?}");
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+            }
+        }
+    }
+}
+
+fn eval_plural_values(
+    icu: &DefaultIcuEngine,
+    locale: &LocaleId,
+    ordinal: bool,
+    values: &[serde_json::Value],
+) -> Result<Vec<serde_json::Value>> {
+    let mut out = Vec::with_capacity(values.len());
+    for v in values {
+        let raw_str = match v {
+            serde_json::Value::String(s) => s.clone(),
+            serde_json::Value::Number(n) => n.to_string(),
+            other => other.to_string(),
+        };
+        let num = raw_str.parse::<f64>().map_err(|_| {
+            BifolioError::InvalidArgument(format!("invalid numeric operand '{raw_str}'"))
+        })?;
+        let cat = icu.plural_category(locale, num, ordinal)?;
+        out.push(serde_json::json!({
+            "n": raw_str,
+            "category": cat.as_str()
+        }));
+    }
+    Ok(out)
+}
+
+fn read_input_text(input: Option<PathBuf>, stdin: bool) -> Result<String> {
+    if let Some(path) = input {
+        Ok(fs::read_to_string(path)?)
+    } else if stdin {
+        let mut buf = String::new();
+        io::stdin().read_to_string(&mut buf)?;
+        Ok(buf)
+    } else {
+        Err(BifolioError::InvalidArgument(
+            "provide either --input <file> or --stdin".into(),
+        ))
+    }
+}
+
+fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files(&path, out)?;
+        } else if path.is_file() {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn resolve_format(flag: &str, path: &Path) -> Result<SourceFormat> {
+    match flag.trim().to_ascii_lowercase().as_str() {
+        "auto" => SourceFormat::from_path_hint(&path.display().to_string())
+            .ok_or_else(|| BifolioError::UnsupportedFormat(path.display().to_string())),
+        "xliff2" | "xliff21" | "xlf2" => Ok(SourceFormat::Xliff21),
+        "xliff20" => Ok(SourceFormat::Xliff20),
+        "xliff12" | "xlf12" => Ok(SourceFormat::Xliff12),
+        "sdlxliff" => Ok(SourceFormat::SdlXliff),
+        "mqxliff" => Ok(SourceFormat::MqXliff),
+        "po" => Ok(SourceFormat::GettextPo),
+        "pot" => Ok(SourceFormat::GettextPot),
+        "ftl" | "fluent" => Ok(SourceFormat::FluentFtl),
+        "android" | "android_xml" => Ok(SourceFormat::AndroidXml),
+        "strings" | "apple_strings" => Ok(SourceFormat::AppleStrings),
+        "xcstrings" => Ok(SourceFormat::AppleXcstrings),
+        "json" => Ok(SourceFormat::JsonNested),
+        "json_flat" => Ok(SourceFormat::JsonFlat),
+        "i18next" => Ok(SourceFormat::I18nextJson),
+        "arb" => Ok(SourceFormat::FlutterArb),
+        "yaml" | "yml" => Ok(SourceFormat::Yaml),
+        "properties" => Ok(SourceFormat::JavaProperties),
+        "tmx" => Ok(SourceFormat::Tmx14b),
+        "tbx" => Ok(SourceFormat::TbxV3),
+        other => Err(BifolioError::UnsupportedFormat(other.to_string())),
+    }
 }

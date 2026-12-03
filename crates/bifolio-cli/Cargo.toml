@@ -14,6 +14,16 @@ path = "src/main.rs"
 
 [dependencies]
 bifolio-core = { workspace = true }
+bifolio-format = { workspace = true }
+bifolio-icu = { workspace = true }
+bifolio-licence = { workspace = true }
+bifolio-lqa = { workspace = true }
+bifolio-srx = { workspace = true }
+bifolio-tm = { workspace = true }
+chrono = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true
