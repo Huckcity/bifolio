@@ -430,4 +430,89 @@ welcome =
         assert_eq!(valid_compact.c, 6);
         assert_eq!(valid_compact.i, 1_200_000);
     }
+
+    #[test]
+    fn fuzz_regressions_bounded_recursion_depth_fluent_and_icu() {
+        // Exact minimal libFuzzer stack-overflow reproducer from fuzz_fluent:
+        // `"a=" + "{".repeat(6000)`
+        let deep_open_braces = format!("a={}", "{".repeat(6000));
+        let summary = parse_ftl_summary(&deep_open_braces);
+        assert!(!summary.ok);
+        assert!(
+            summary
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("E0030") && d.message.contains("nesting depth")),
+            "expected E0030 nesting depth error, got: {:?}",
+            summary.diagnostics
+        );
+
+        // Balanced deeply nested Fluent placeables
+        let deep_balanced_braces = format!("a = {}\"x\"{}", "{".repeat(200), "}".repeat(200));
+        let summary = parse_ftl_summary(&deep_balanced_braces);
+        assert!(!summary.ok);
+        assert!(
+            summary
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("E0030"))
+        );
+
+        // Deeply nested Fluent function calls: `F(F(F(...)))`
+        let deep_calls = format!("a = {{ {}$x{} }}", "F(".repeat(200), ")".repeat(200));
+        let summary = parse_ftl_summary(&deep_calls);
+        assert!(!summary.ok);
+        assert!(
+            summary
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("E0030"))
+        );
+
+        // Deeply nested Fluent term calls: `-t(-t(...))`
+        let deep_term_calls = format!("a = {{ {}$x{} }}", "-t(".repeat(200), ")".repeat(200));
+        let summary = parse_ftl_summary(&deep_term_calls);
+        assert!(!summary.ok);
+        assert!(
+            summary
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("E0030"))
+        );
+
+        // Deeply nested Fluent select expressions
+        let deep_selects = format!(
+            "a = {}ok{}",
+            "{ $x ->\n   *[a] ".repeat(100),
+            "\n}".repeat(100)
+        );
+        let summary = parse_ftl_summary(&deep_selects);
+        assert!(!summary.ok);
+        assert!(
+            summary
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("E0030"))
+        );
+
+        // Deeply nested ICU MF1 select / plural / rich tags
+        let deep_icu_select = format!(
+            "{}ok{}",
+            "{a, select, other {".repeat(200),
+            "}}".repeat(200)
+        );
+        assert!(parse_icu_mf1(&deep_icu_select).is_err());
+
+        let deep_icu_plural = format!("{}#{}", "{n, plural, other {".repeat(200), "}}".repeat(200));
+        assert!(parse_icu_mf1(&deep_icu_plural).is_err());
+
+        let deep_icu_tags = format!("{}x{}", "<b>".repeat(200), "</b>".repeat(200));
+        assert!(parse_icu_mf1(&deep_icu_tags).is_err());
+
+        // Legitimate moderate nesting still succeeds cleanly
+        let ok_ftl = "a = { $x ->\n   *[one] { $y ->\n       *[a] { NUMBER($z) }\n    }\n}\n";
+        assert!(parse_ftl_summary(ok_ftl).ok);
+        let ok_icu = "<b><i>{g, select, female {{n, plural, one {1 item} other {# items}}} other {other}}</i></b>";
+        assert!(parse_icu_mf1(ok_icu).is_ok());
+    }
 }

@@ -33,10 +33,13 @@ pub fn extract_icu_placeholders(input: &str) -> Result<Vec<Placeholder>> {
     Ok(parser.placeholders)
 }
 
+const MAX_NESTING_DEPTH: usize = 64;
+
 struct Mf1Parser<'a> {
     src: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
     placeholders: Vec<Placeholder>,
 }
 
@@ -46,8 +49,19 @@ impl<'a> Mf1Parser<'a> {
             src,
             bytes: src.as_bytes(),
             pos: 0,
+            depth: 0,
             placeholders: Vec::new(),
         }
+    }
+
+    fn enter_nested<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.depth >= MAX_NESTING_DEPTH {
+            return Err(self.err("maximum ICU nesting depth exceeded"));
+        }
+        self.depth += 1;
+        let res = f(self);
+        self.depth -= 1;
+        res
     }
 
     #[inline]
@@ -269,7 +283,8 @@ impl<'a> Mf1Parser<'a> {
         self.pos += 1; // consume '>'
 
         let name_owned = name.to_string();
-        let children = self.parse_message(nesting_level, Some(&name_owned), in_plural)?;
+        let children =
+            self.enter_nested(|p| p.parse_message(nesting_level, Some(&name_owned), in_plural))?;
         Ok(IcuNode::Tag {
             name: name_owned,
             children,
@@ -519,6 +534,13 @@ impl<'a> Mf1Parser<'a> {
         &mut self,
         nesting_level: usize,
     ) -> Result<BTreeMap<String, Vec<IcuNode>>> {
+        self.enter_nested(|p| p.parse_select_options_inner(nesting_level))
+    }
+
+    fn parse_select_options_inner(
+        &mut self,
+        nesting_level: usize,
+    ) -> Result<BTreeMap<String, Vec<IcuNode>>> {
         let mut options: BTreeMap<String, Vec<IcuNode>> = BTreeMap::new();
 
         loop {
@@ -559,6 +581,14 @@ impl<'a> Mf1Parser<'a> {
 
     /// Parse `plural` / `selectordinal` offset and selector options.
     fn parse_plural_options(
+        &mut self,
+        nesting_level: usize,
+        is_ordinal: bool,
+    ) -> Result<(i64, BTreeMap<String, Vec<IcuNode>>)> {
+        self.enter_nested(|p| p.parse_plural_options_inner(nesting_level, is_ordinal))
+    }
+
+    fn parse_plural_options_inner(
         &mut self,
         nesting_level: usize,
         is_ordinal: bool,

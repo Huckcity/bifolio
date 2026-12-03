@@ -286,10 +286,13 @@ enum RawPatItem {
     Indent { blank_lines: String, spaces: usize },
 }
 
+const MAX_NESTING_DEPTH: usize = 64;
+
 struct FtlParser<'a> {
     src: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> FtlParser<'a> {
@@ -298,7 +301,22 @@ impl<'a> FtlParser<'a> {
             src,
             bytes: src.as_bytes(),
             pos: 0,
+            depth: 0,
         }
+    }
+
+    fn enter_nested<T>(&mut self, f: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
+        if self.depth >= MAX_NESTING_DEPTH {
+            return Err(ParseErr::new(
+                "E0030",
+                "maximum nesting depth exceeded",
+                self.pos,
+            ));
+        }
+        self.depth += 1;
+        let res = f(self);
+        self.depth -= 1;
+        res
     }
 
     #[inline]
@@ -726,18 +744,20 @@ impl<'a> FtlParser<'a> {
     }
 
     fn parse_placeable(&mut self) -> PResult<FtlExpression> {
-        if self.peek() != Some(b'{') {
-            return Err(ParseErr::new("E0003", "expected '{'", self.pos));
-        }
-        self.pos += 1;
-        self.skip_blank();
-        let expr = self.parse_expression()?;
-        self.skip_blank();
-        if self.peek() != Some(b'}') {
-            return Err(ParseErr::new("E0003", "expected '}'", self.pos));
-        }
-        self.pos += 1;
-        Ok(expr)
+        self.enter_nested(|p| {
+            if p.peek() != Some(b'{') {
+                return Err(ParseErr::new("E0003", "expected '{'", p.pos));
+            }
+            p.pos += 1;
+            p.skip_blank();
+            let expr = p.parse_expression()?;
+            p.skip_blank();
+            if p.peek() != Some(b'}') {
+                return Err(ParseErr::new("E0003", "expected '}'", p.pos));
+            }
+            p.pos += 1;
+            Ok(expr)
+        })
     }
 
     fn parse_expression(&mut self) -> PResult<FtlExpression> {
@@ -914,6 +934,10 @@ impl<'a> FtlParser<'a> {
     }
 
     fn parse_call_arguments(&mut self) -> PResult<FtlCallArguments> {
+        self.enter_nested(Self::parse_call_arguments_inner)
+    }
+
+    fn parse_call_arguments_inner(&mut self) -> PResult<FtlCallArguments> {
         if self.peek() != Some(b'(') {
             return Err(ParseErr::new("E0003", "expected '('", self.pos));
         }
@@ -1014,6 +1038,10 @@ impl<'a> FtlParser<'a> {
     }
 
     fn parse_variant_list(&mut self) -> PResult<Vec<FtlVariant>> {
+        self.enter_nested(Self::parse_variant_list_inner)
+    }
+
+    fn parse_variant_list_inner(&mut self) -> PResult<Vec<FtlVariant>> {
         let mut variants = Vec::new();
         let mut has_default = false;
 
