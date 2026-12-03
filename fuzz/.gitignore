@@ -1,0 +1,6 @@
+# Never commit binary fuzz corpora, crash artifacts, lockfiles, or local build outputs
+corpus/
+artifacts/
+target/
+Cargo.lock
+*.log
