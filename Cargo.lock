@@ -182,7 +182,9 @@ name = "bifolio-tm"
 version = "0.1.0"
 dependencies = [
  "bifolio-core",
+ "quick-xml",
  "rusqlite",
+ "serde",
  "serde_json",
 ]
 
