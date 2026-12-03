@@ -1,6 +1,6 @@
 [package]
 name = "bifolio-server"
-description = "Single-binary Axum + SQLite Web CAT & TMS Workbench server for Bifolio"
+description = "Single-binary Axum + SQLite Multi-Tenant Web CAT & TMS Workbench server for Bifolio"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,12 +8,41 @@ repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "bifolio_server"
+path = "src/lib.rs"
+
 [[bin]]
 name = "bifolio-server"
 path = "src/main.rs"
 
 [dependencies]
+axum = { workspace = true, features = ["ws"] }
+base64 = { workspace = true }
 bifolio-core = { workspace = true }
+bifolio-format = { workspace = true }
+bifolio-icu = { workspace = true }
+bifolio-licence = { workspace = true }
+bifolio-lqa = { workspace = true }
+bifolio-srx = { workspace = true }
+bifolio-tm = { workspace = true }
+chrono = { workspace = true }
+futures-util = "0.3"
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+subtle = "2"
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+ed25519-dalek = { workspace = true }
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
 
 [lints]
 workspace = true
