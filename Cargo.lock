@@ -176,6 +176,9 @@ name = "bifolio-sync"
 version = "0.1.0"
 dependencies = [
  "bifolio-core",
+ "quick-xml",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
