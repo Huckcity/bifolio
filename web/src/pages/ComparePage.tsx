@@ -200,7 +200,7 @@ export function ComparePage({ onNavigate }: ComparePageProps) {
               <div className="ledger-meta">
                 Formats: .sdlxliff, TMX 1.4b, TBX v3 ·{" "}
                 <a
-                  href="/studio?sample=sdlxliff"
+                  href="/studio/?sample=sdlxliff"
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate("/studio", { query: { sample: "sdlxliff" } });

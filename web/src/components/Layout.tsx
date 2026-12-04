@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { AppRoute, NavigateOptions } from "../lib/router";
+import { routePath } from "../lib/router";
 
 interface LayoutProps {
   route: AppRoute;
@@ -36,7 +37,7 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
 
           <nav className="nav-links" aria-label="Primary navigation">
             {NAV_ITEMS.map((item) => {
-              const href = item.hash ? `/#${item.hash}` : item.route;
+              const href = item.hash ? `/#${item.hash}` : routePath(item.route);
               const isActive = !item.hash && route === item.route;
               return (
                 <a
@@ -53,7 +54,7 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
           </nav>
 
           <div className="nav-actions">
-            <a href="/studio" className="btn btn-primary btn-sm" onClick={handleLink("/studio")}>
+            <a href="/studio/" className="btn btn-primary btn-sm" onClick={handleLink("/studio")}>
               Open Studio
             </a>
           </div>
@@ -70,22 +71,22 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
           </div>
 
           <div className="footer-links">
-            <a href="/tms" onClick={handleLink("/tms")}>
+            <a href="/tms/" onClick={handleLink("/tms")}>
               Team TMS
             </a>
-            <a href="/xliff-editor" onClick={handleLink("/xliff-editor")}>
+            <a href="/xliff-editor/" onClick={handleLink("/xliff-editor")}>
               XLIFF Editor
             </a>
-            <a href="/vs-trados" onClick={handleLink("/vs-trados")}>
+            <a href="/vs-trados/" onClick={handleLink("/vs-trados")}>
               vs Trados
             </a>
-            <a href="/vs-lokalise-crowdin" onClick={handleLink("/vs-lokalise-crowdin")}>
+            <a href="/vs-lokalise-crowdin/" onClick={handleLink("/vs-lokalise-crowdin")}>
               vs Lokalise &amp; Crowdin
             </a>
-            <a href="/icu-plural-checker" onClick={handleLink("/icu-plural-checker")}>
+            <a href="/icu-plural-checker/" onClick={handleLink("/icu-plural-checker")}>
               ICU Plural Checker
             </a>
-            <a href="/docs" onClick={handleLink("/docs")}>
+            <a href="/docs/" onClick={handleLink("/docs")}>
               Docs
             </a>
             <button
@@ -95,13 +96,13 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
             >
               Resend Licence Key
             </button>
-            <a href="/legal/terms" onClick={handleLink("/legal/terms")}>
+            <a href="/legal/terms/" onClick={handleLink("/legal/terms")}>
               Terms
             </a>
-            <a href="/legal/privacy" onClick={handleLink("/legal/privacy")}>
+            <a href="/legal/privacy/" onClick={handleLink("/legal/privacy")}>
               Privacy
             </a>
-            <a href="/legal/refunds" onClick={handleLink("/legal/refunds")}>
+            <a href="/legal/refunds/" onClick={handleLink("/legal/refunds")}>
               Refunds
             </a>
           </div>

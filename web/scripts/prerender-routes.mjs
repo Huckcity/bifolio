@@ -36,7 +36,7 @@ const SOFTWARE_APP_LD = {
       name: "Free",
       price: "0",
       priceCurrency: "GBP",
-      url: "https://bifolio.io/studio",
+      url: "https://bifolio.io/studio/",
     },
     {
       "@type": "Offer",
@@ -188,7 +188,7 @@ function buildJsonLd(route) {
 }
 
 function renderHtmlForRoute(route, meta) {
-  const canonicalUrl = `https://bifolio.io${route === "/" ? "/" : route}`;
+  const canonicalUrl = `https://bifolio.io${route === "/" ? "/" : `${route}/`}`;
   let html = baseHtml;
 
   html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeAttr(meta.title)}</title>`);

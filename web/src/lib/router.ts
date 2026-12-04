@@ -32,6 +32,19 @@ const KNOWN_ROUTES: AppRoute[] = [
   "/success",
 ];
 
+/**
+ * Public URL path for a route. GitHub Pages serves each prerendered route from
+ * `<route>/index.html` and 301s the no-slash form, so every link, canonical and
+ * sitemap entry uses the trailing-slash path.
+ */
+export function routePath(route: AppRoute): string {
+  return route === "/" ? "/" : `${route}/`;
+}
+
+export function routeUrl(route: AppRoute): string {
+  return `https://bifolio.io${routePath(route)}`;
+}
+
 function normalizePath(raw: string): AppRoute {
   const clean = raw.split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
   if (KNOWN_ROUTES.includes(clean as AppRoute)) {
@@ -79,7 +92,7 @@ export function navigateTo(route: AppRoute, options?: NavigateOptions): void {
   if (useHash) {
     window.location.hash = `#${route}${qs}`;
   } else {
-    window.history.pushState({}, "", `${route}${qs}${fragment}`);
+    window.history.pushState({}, "", `${routePath(route)}${qs}${fragment}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
 
@@ -109,10 +122,10 @@ export function syncDocumentMeta(route: AppRoute): void {
   setMeta('meta[name="description"]', "content", meta.description);
   setMeta('meta[property="og:title"]', "content", meta.ogTitle);
   setMeta('meta[property="og:description"]', "content", meta.ogDescription);
-  setMeta('meta[property="og:url"]', "content", `https://bifolio.io${route === "/" ? "/" : route}`);
+  setMeta('meta[property="og:url"]', "content", routeUrl(route));
   setMeta('meta[name="twitter:title"]', "content", meta.ogTitle);
   setMeta('meta[name="twitter:description"]', "content", meta.ogDescription);
-  setMeta('link[rel="canonical"]', "href", `https://bifolio.io${route === "/" ? "/" : route}`);
+  setMeta('link[rel="canonical"]', "href", routeUrl(route));
 }
 
 export function useRoute(): [AppRoute, (route: AppRoute, options?: NavigateOptions) => void] {

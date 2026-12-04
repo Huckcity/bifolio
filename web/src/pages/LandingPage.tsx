@@ -201,7 +201,7 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
 
           <div className="proof-links">
             <a
-              href="/docs"
+              href="/docs/"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate("/docs");
