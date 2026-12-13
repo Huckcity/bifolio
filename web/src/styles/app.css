@@ -801,6 +801,16 @@ p {
   font-weight: 600;
 }
 
+.pricing-partner-note {
+  margin: 14px 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.pricing-partner-note a {
+  font-weight: 600;
+}
+
 .billing-banner-actions {
   display: flex;
   align-items: center;

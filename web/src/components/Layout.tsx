@@ -96,6 +96,9 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
             >
               Resend Licence Key
             </button>
+            <a href="https://partners.algd.store/?p=bifolio" data-testid="footer-partners-link">
+              Partners
+            </a>
             <a href="/legal/terms/" onClick={handleLink("/legal/terms")}>
               Terms
             </a>
