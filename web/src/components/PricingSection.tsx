@@ -190,6 +190,12 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
             </button>
           </div>
         </div>
+
+        <p className="pricing-partner-note" data-testid="pricing-partner-note">
+          Consultants and resellers: earn 30% of the first payment on customers you refer
+          through the{" "}
+          <a href="https://partners.algd.store/?p=bifolio">ALGD partner programme</a>.
+        </p>
       </div>
     </section>
   );
