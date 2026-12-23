@@ -6,7 +6,7 @@
  * - POST /api/checkout
  * - POST /api/webhook
  * - GET  /api/licence/retrieve?session_id=...
- * - GET  /api/licence/status?subscription_id=... | ?session_id=... | ?licence_id=...
+ * - GET  /api/licence/status?subscription_id=... | ?session_id=...
  * - POST /api/licence/resend
  * - GET  /claim?session_id=...
  */
@@ -106,6 +106,8 @@ export interface WorkerEnv {
   BILLING_PORTAL_URL?: string;
   RESEND_EMAIL_WEBHOOK?: string;
   LICENCE_STORE?: KvLike;
+  /** Workers rate-limiting binding applied per client address to the licence routes. */
+  LICENCE_RATE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   DB?: D1Like;
   /** Optional injected storage backend for local dev/testing. */
   __memoryStore?: StorageBackend;
@@ -313,15 +315,19 @@ async function stripeRequest<T>(
   return parsed as T;
 }
 
-function deterministicLicenceId(seedKey: string, issuedAt: Date): string {
-  const year = issuedAt.getUTCFullYear();
-  let hash = 2166136261;
-  for (let i = 0; i < seedKey.length; i++) {
-    hash ^= seedKey.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const num = (hash >>> 0) % 1_000_000;
-  return `BFL-${year}-${String(num).padStart(6, "0")}`;
+/**
+ * Licence id derived from the checkout session id, so the webhook and the /claim redirect
+ * agree on it when they race. 96 bits of SHA-256: ids cannot be walked, and two purchases
+ * do not land on the same record.
+ */
+async function deterministicLicenceId(seedKey: string, issuedAt: Date): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seedKey));
+  const suffix = Array.from(new Uint8Array(digest).slice(0, 12), (b) =>
+    b.toString(16).padStart(2, "0"),
+  )
+    .join("")
+    .toUpperCase();
+  return `BFL-${issuedAt.getUTCFullYear()}-${suffix}`;
 }
 
 function addOneYearIso(fromDate: Date): string {
@@ -383,10 +389,10 @@ async function mintLicenceRecord(
   const expiresAt = params.expiresAtIso || addOneYearIso(now);
   const licenceId =
     params.existingLicenceId ||
-    deterministicLicenceId(
+    (await deterministicLicenceId(
       params.stripeSessionId || params.stripeSubscriptionId || `${params.holderEmail}:${issuedAt}`,
       now,
-    );
+    ));
 
   const claims: LicenceClaims = {
     licence_id: licenceId,
@@ -467,28 +473,21 @@ function extractQuantityFromSession(session: StripeSessionObj): number | null {
   return parsePositiveQuantity(session.metadata?.quantity);
 }
 
-function inferTierFromSession(session: StripeSessionObj, env: WorkerEnv): PaidTier {
+/**
+ * Tier bought in this session, or null when it is not a Bifolio checkout. The Stripe account
+ * sells other products, so only a configured payment link or price counts: an amount or a
+ * metadata tier on its own proves nothing.
+ */
+function inferTierFromSession(session: StripeSessionObj, env: WorkerEnv): PaidTier | null {
   const plans = parsePlansMap(env);
-  const metaTier = parsePaidTier(session.metadata?.tier);
-  if (metaTier) return metaTier;
-
-  if (session.payment_link && plans[session.payment_link]) {
-    return plans[session.payment_link];
-  }
-
-  const firstPriceId = session.line_items?.data?.[0]?.price?.id;
-  if (firstPriceId && plans[firstPriceId]) {
-    return plans[firstPriceId];
-  }
-
-  const lineAmount = session.line_items?.data?.[0]?.price?.unit_amount;
-  const fromLineAmount = resolveTierFromAmountPence(lineAmount);
-  if (fromLineAmount) return fromLineAmount;
-
-  const fromTotal = resolveTierFromAmountPence(session.amount_total);
-  if (fromTotal) return fromTotal;
-
-  return "pro";
+  const sub = typeof session.subscription === "object" ? session.subscription : null;
+  const matched = [
+    session.payment_link,
+    session.line_items?.data?.[0]?.price?.id,
+    sub?.items?.data?.[0]?.price?.id,
+  ].find((id) => id && plans[id]);
+  if (!matched) return null;
+  return parsePaidTier(session.metadata?.tier) ?? plans[matched];
 }
 
 function extractSessionIds(session: StripeSessionObj): {
@@ -525,7 +524,7 @@ async function fulfillCheckoutSession(
   env: WorkerEnv,
   repo: LicenceRepository,
   session: StripeSessionObj,
-): Promise<LicenceRecord> {
+): Promise<LicenceRecord | null> {
   const paymentStatus = String(session.payment_status ?? "").toLowerCase();
   if (paymentStatus !== "paid" && paymentStatus !== "no_payment_required") {
     throw new HttpError(
@@ -556,10 +555,15 @@ async function fulfillCheckoutSession(
           subscription: fetched.subscription ?? session.subscription,
         };
       }
-    } catch {
-      // Fall back to inline webhook fields if Stripe expand lookup is unavailable.
+    } catch (err) {
+      // Inline webhook fields are enough when they identify the plan. Otherwise fail, so
+      // Stripe retries, rather than guess what was bought.
+      if (!inferTierFromSession(session, env)) throw err;
     }
   }
+
+  const tier = inferTierFromSession(enrichedSession, env);
+  if (!tier) return null;
 
   const { customerId, subscriptionId, expiresAtIso, email, org } =
     extractSessionIds(enrichedSession);
@@ -584,7 +588,6 @@ async function fulfillCheckoutSession(
     }
   }
 
-  const tier = inferTierFromSession(enrichedSession, env);
   const record = await mintLicenceRecord(env, {
     tier,
     quantity: resolvedQuantity ?? 1,
@@ -616,6 +619,12 @@ interface StripeSubscriptionObj {
 
 function extractQuantityFromSubscription(sub: StripeSubscriptionObj): number | null {
   return parsePositiveQuantity(sub.items?.data?.[0]?.quantity);
+}
+
+/** A customer can also hold another product's subscription in the same Stripe account. */
+function isBifolioSubscription(sub: StripeSubscriptionObj, env: WorkerEnv): boolean {
+  const priceId = sub.items?.data?.[0]?.price?.id;
+  return Boolean(priceId && parsePlansMap(env)[priceId]);
 }
 
 function inferTierFromSubscription(sub: StripeSubscriptionObj, env: WorkerEnv): PaidTier | null {
@@ -790,14 +799,14 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
   if (event.type === "checkout.session.completed") {
     const session = obj as unknown as StripeSessionObj;
     const record = await fulfillCheckoutSession(env, repo, session);
-    licenceId = record.licence_id;
-    outcomeStatus = "minted";
+    licenceId = record?.licence_id;
+    outcomeStatus = record ? "minted" : "ignored_other_product";
   } else if (event.type === "customer.subscription.created") {
     const sub = obj as unknown as StripeSubscriptionObj;
     const custId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
     const existing =
       (await repo.findBySubscriptionId(sub.id)) ||
-      (custId ? await repo.findByCustomerId(custId) : null);
+      (custId && isBifolioSubscription(sub, env) ? await repo.findByCustomerId(custId) : null);
     if (existing) {
       const subTier = inferTierFromSubscription(sub, env) ?? existing.tier;
       const subQty = extractQuantityFromSubscription(sub);
@@ -846,7 +855,7 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
     const custId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
     const existing =
       (await repo.findBySubscriptionId(sub.id)) ||
-      (custId ? await repo.findByCustomerId(custId) : null);
+      (custId && isBifolioSubscription(sub, env) ? await repo.findByCustomerId(custId) : null);
 
     if (existing) {
       const subStatus = String(sub.status ?? "active").toLowerCase();
@@ -897,7 +906,7 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
     const custId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
     const existing =
       (await repo.findBySubscriptionId(sub.id)) ||
-      (custId ? await repo.findByCustomerId(custId) : null);
+      (custId && isBifolioSubscription(sub, env) ? await repo.findByCustomerId(custId) : null);
     if (existing) {
       const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
       existing.status = "canceled";
@@ -934,9 +943,8 @@ async function handleWebhookRoute(request: Request, env: WorkerEnv): Promise<Res
         inv.lines.data[0].subscription) ||
       undefined;
     const custId = typeof inv.customer === "string" ? inv.customer : undefined;
-    const existing =
-      (subId ? await repo.findBySubscriptionId(subId) : null) ||
-      (custId ? await repo.findByCustomerId(custId) : null);
+    // By subscription only: the same customer may be paying for another product.
+    const existing = subId ? await repo.findBySubscriptionId(subId) : null;
 
     if (existing) {
       const periodEnd = inv.lines?.data?.[0]?.period?.end;
@@ -1024,7 +1032,9 @@ async function resolveOrFetchBySessionId(
     "GET",
     `/v1/checkout/sessions/${encodeURIComponent(sessionId)}?expand[]=subscription&expand[]=line_items`,
   );
-  return fulfillCheckoutSession(env, repo, session);
+  const record = await fulfillCheckoutSession(env, repo, session);
+  if (!record) throw new HttpError(404, "No Bifolio licence for this checkout session");
+  return record;
 }
 
 async function handleRetrieveRoute(url: URL, env: WorkerEnv): Promise<Response> {
@@ -1060,21 +1070,18 @@ async function handleStatusRoute(url: URL, env: WorkerEnv): Promise<Response> {
   const repo = getRepository(env);
   const subscriptionId = (url.searchParams.get("subscription_id") || "").trim();
   const sessionId = (url.searchParams.get("session_id") || "").trim();
-  const licenceId = (url.searchParams.get("licence_id") || "").trim();
 
+  // A licence id is printed on keys and claim pages, so it is not proof of ownership.
   let record: LicenceRecord | null = null;
   if (subscriptionId) record = await repo.findBySubscriptionId(subscriptionId);
   else if (sessionId) record = await repo.findBySessionId(sessionId);
-  else if (licenceId) record = await repo.findById(licenceId);
-  else throw new HttpError(400, "Provide subscription_id, session_id, or licence_id");
+  else throw new HttpError(400, "Provide subscription_id or session_id");
 
   if (!record) {
     return jsonResponse({ ok: false, found: false, active: false, status: "missing" }, 404);
   }
 
-  const auditEvents =
-    (await repo.backend.getJson<unknown[]>("audit:webhook_events")) ?? [];
-
+  // Never return the Stripe session id here: /api/licence/retrieve accepts it as ownership.
   return jsonResponse({
     ok: true,
     found: true,
@@ -1087,9 +1094,6 @@ async function handleStatusRoute(url: URL, env: WorkerEnv): Promise<Response> {
     revoked_at: record.revoked_at ?? null,
     revocation_reason: record.revocation_reason ?? null,
     expires_at: record.claims.expires_at,
-    stripe_session_id: record.stripe_session_id ?? null,
-    stripe_subscription_id: record.stripe_subscription_id ?? null,
-    webhook_events_processed: auditEvents.length,
   });
 }
 
@@ -1106,12 +1110,25 @@ async function handleResendRoute(request: Request, env: WorkerEnv): Promise<Resp
     throw new HttpError(400, "Valid email address is required");
   }
 
+  const live = isLiveStripeKey(resolveStripeKey(env));
+  if (live && !env.RESEND_EMAIL_WEBHOOK?.trim()) {
+    throw new HttpError(
+      503,
+      "Key resend by email is not available. Write to support@bifolio.io from your billing address.",
+    );
+  }
+  // The live answer is the same whether or not the address holds a licence.
+  const liveAnswer = {
+    ok: true,
+    message: "If an active Bifolio licence exists for this email, it will be sent shortly.",
+  };
+
   const repo = getRepository(env);
   const records = await repo.findByEmail(email);
   const activeRecords = records.filter((r) => r.active && !r.revoked);
 
   if (activeRecords.length === 0) {
-    // Return 200 without revealing account existence in production; include count for diagnostics.
+    if (live) return jsonResponse(liveAnswer);
     return jsonResponse({
       ok: true,
       sent: false,
@@ -1151,6 +1168,7 @@ async function handleResendRoute(request: Request, env: WorkerEnv): Promise<Resp
     delivery_mode: deliveryMode,
   });
 
+  if (live) return jsonResponse(liveAnswer);
   return jsonResponse({
     ok: true,
     sent: true,
@@ -1234,6 +1252,14 @@ async function handleClaimPage(url: URL, env: WorkerEnv): Promise<Response> {
   );
 }
 
+async function enforceLicenceRateLimit(request: Request, path: string, env: WorkerEnv): Promise<void> {
+  if (!env.LICENCE_RATE_LIMITER) return;
+  if (path !== "/claim" && !path.startsWith("/api/licence/")) return;
+  const client = request.headers.get("cf-connecting-ip") ?? "unknown";
+  const { success } = await env.LICENCE_RATE_LIMITER.limit({ key: client });
+  if (!success) throw new HttpError(429, "Too many requests. Try again in a minute.");
+}
+
 export async function handleRequest(request: Request, env: WorkerEnv): Promise<Response> {
   const corsOrigin = resolveCorsOrigin(request, env);
   const withCors = (res: Response): Response => {
@@ -1254,6 +1280,8 @@ export async function handleRequest(request: Request, env: WorkerEnv): Promise<R
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
   try {
+    await enforceLicenceRateLimit(request, path, env);
+
     if (request.method === "GET" && path === "/health") {
       const live = isLiveStripeKey(resolveStripeKey(env));
       return jsonResponse(

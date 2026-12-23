@@ -27,6 +27,10 @@ function makeEnv(overrides: Partial<WorkerEnv> = {}): WorkerEnv {
     STRIPE_PRICE_SITE: "price_site_annual",
     PUBLIC_BASE_URL: "http://127.0.0.1:8787",
     __memoryStore: new MemoryStorageBackend(),
+    // Stripe is unreachable unless a test says otherwise; never touch the network.
+    __fetch: (async () => {
+      throw new Error("network disabled in tests");
+    }) as typeof fetch,
     ...overrides,
   };
 }
@@ -199,6 +203,7 @@ describe("Bifolio Billing Worker", () => {
           subscription: "sub_test_001",
           customer_details: { email: "Alice@Example.COM", name: "Alice L10n Ltd" },
           metadata: { tier: "pro" },
+          line_items: { data: [{ quantity: 1, price: { id: "price_pro_annual", unit_amount: 29000 } }] },
         },
       },
     };
@@ -207,7 +212,7 @@ describe("Bifolio Billing Worker", () => {
     const b1 = (await r1.json()) as { ok: boolean; idempotent_replay: boolean; licence_id: string };
     assert.equal(b1.ok, true);
     assert.equal(b1.idempotent_replay, false);
-    assert.match(b1.licence_id, /^BFL-\d{4}-\d{6}$/);
+    assert.match(b1.licence_id, /^BFL-\d{4}-[0-9A-F]{24}$/);
 
     // 2. Idempotent replay returns same status without double-minting
     const rReplay = await handleRequest(await signedWebhookRequest(checkoutEvent), env);
@@ -638,5 +643,186 @@ describe("Bifolio Billing Worker", () => {
     const verifiedInv = await verifyLicenceToken(afterInv.licence_key, DEV_PUB_HEX);
     assert.equal(verifiedInv.valid, true);
     assert.equal(verifiedInv.claims?.seats, 20);
+  });
+
+  async function mintPro(env: WorkerEnv, id: string, email: string, livemode = false): Promise<string> {
+    const res = await handleRequest(
+      await signedWebhookRequest({
+        id: `evt_${id}`,
+        type: "checkout.session.completed",
+        livemode,
+        data: {
+          object: {
+            id: `cs_${id}`,
+            payment_status: "paid",
+            customer: `cus_${id}`,
+            customer_details: { email },
+            metadata: { tier: "pro" },
+            line_items: { data: [{ quantity: 1, price: { id: "price_pro_annual" } }] },
+          },
+        },
+      }),
+      env,
+    );
+    assert.equal(res.status, 200);
+    return ((await res.json()) as { licence_id: string }).licence_id;
+  }
+  const get = (env: WorkerEnv, path: string) =>
+    handleRequest(new Request(`http://127.0.0.1:8787${path}`), env);
+  const resend = (env: WorkerEnv, email: string) =>
+    handleRequest(
+      new Request("http://127.0.0.1:8787/api/licence/resend", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email }),
+      }),
+      env,
+    );
+
+  it("does not answer a licence id lookup or leak the session id that unlocks the key", async () => {
+    const env = makeEnv();
+    const licenceId = await mintPro(env, "leak_1", "owner@example.com");
+
+    const byId = await get(env, `/api/licence/status?licence_id=${licenceId}`);
+    assert.equal(byId.status, 400);
+    const unknown = await get(env, "/api/licence/status?licence_id=BFL-2026-000000");
+    assert.equal(unknown.status, 400);
+    assert.equal(await byId.text(), await unknown.text(), "issued and unknown ids must look the same");
+
+    const bySession = await get(env, "/api/licence/status?session_id=cs_leak_1");
+    assert.equal(bySession.status, 200);
+    const text = await bySession.text();
+    assert.ok(text.includes(licenceId));
+    for (const secret of ["cs_leak_1", "owner@example.com", "BFL1.", "stripe_"]) {
+      assert.ok(!text.includes(secret), `status response must not contain ${secret}`);
+    }
+  });
+
+  it("keeps purchases apart that shared a six-digit licence id", async () => {
+    const old = (seed: string): number => {
+      let hash = 2166136261;
+      for (let i = 0; i < seed.length; i++) hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
+      return (hash >>> 0) % 1_000_000;
+    };
+    const seen = new Map<number, string>();
+    let pair: [string, string] | undefined;
+    for (let i = 0; !pair && i < 100_000; i++) {
+      const id = `collide_${i}`;
+      const n = old(`cs_${id}`);
+      const other = seen.get(n);
+      if (other) pair = [other, id];
+      seen.set(n, id);
+    }
+    assert.ok(pair, "expected a collision under the old scheme");
+    const env = makeEnv();
+    const a = await mintPro(env, pair[0], "first@example.com");
+    const b = await mintPro(env, pair[1], "second@example.com");
+    assert.notEqual(a, b);
+    const first = (await (await get(env, `/api/licence/retrieve?session_id=cs_${pair[0]}`)).json()) as {
+      holder_email: string;
+    };
+    assert.equal(first.holder_email, "first@example.com");
+  });
+
+  it("gives the same live resend answer for holders and strangers, and never claims an unsent email", async () => {
+    const live = { STRIPE_KEY: "rk_live_test_resend", ALLOW_LIVE_STRIPE: "1" };
+    const sent: string[] = [];
+    const env = makeEnv({
+      ...live,
+      RESEND_EMAIL_WEBHOOK: "https://mail.mock.local/send",
+      __fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
+        sent.push(String(init?.body));
+        return new Response("{}", { status: 200 });
+      }) as typeof fetch,
+    });
+    await mintPro(env, "resend_1", "holder@example.com", true);
+    const holder = await resend(env, "holder@example.com");
+    const stranger = await resend(env, "stranger@example.com");
+    assert.equal(holder.status, stranger.status);
+    assert.equal(await holder.text(), await stranger.text());
+    assert.equal(sent.length, 1);
+
+    const noMailer = await resend(makeEnv(live), "holder@example.com");
+    assert.equal(noMailer.status, 503);
+    assert.match(((await noMailer.json()) as { error: string }).error, /support@bifolio\.io/);
+  });
+
+  it("rate limits the licence routes per client and leaves health and webhooks alone", async () => {
+    const keys: string[] = [];
+    const env = makeEnv({
+      LICENCE_RATE_LIMITER: {
+        limit: async ({ key }) => {
+          keys.push(key);
+          return { success: false };
+        },
+      },
+    });
+    for (const path of ["/claim?session_id=x", "/api/licence/status?session_id=x", "/api/licence/retrieve?session_id=x"]) {
+      assert.equal((await get(env, path)).status, 429, path);
+    }
+    assert.equal((await resend(env, "a@b.co")).status, 429);
+    assert.equal(keys.length, 4);
+    assert.equal((await get(env, "/health")).status, 200);
+    await mintPro(env, "limited_1", "ok@example.com");
+    assert.equal(keys.length, 4);
+  });
+
+  it("mints nothing for another product sold through the same Stripe account", async () => {
+    const other = {
+      id: "cs_other_1",
+      mode: "payment",
+      payment_status: "paid",
+      amount_total: 99000,
+      payment_link: "plink_other_product",
+      customer: "cus_shared",
+      customer_details: { email: "buyer@example.com" },
+      metadata: { product: "other", tier: "pro" },
+      line_items: { data: [{ quantity: 1, price: { id: "price_other", unit_amount: 99000 } }] },
+    };
+    const env = makeEnv({
+      __fetch: (async () => new Response(JSON.stringify(other), { status: 200 })) as typeof fetch,
+    });
+    const store = env.__memoryStore as MemoryStorageBackend;
+    const event = (id: string, type: string, object: Record<string, unknown>) =>
+      signedWebhookRequest({ id, type, data: { object } });
+
+    const res = await handleRequest(await event("evt_other", "checkout.session.completed", other), env);
+    assert.equal(res.status, 200);
+    assert.equal(((await res.json()) as { outcome: string }).outcome, "ignored_other_product");
+    assert.equal((await get(env, "/api/licence/retrieve?session_id=cs_other_1")).status, 404);
+    assert.equal((await get(env, "/claim?session_id=cs_other_1")).status, 404);
+    assert.ok(![...store.data.keys()].some((k) => k.startsWith("licence:")));
+
+    // The same customer holds Bifolio too: the other product's events must not touch it.
+    await mintPro(env, "shared", "buyer@example.com");
+    const before = await (await get(env, "/api/licence/retrieve?session_id=cs_shared")).text();
+    const otherSub = {
+      id: "sub_other",
+      customer: "cus_shared",
+      status: "canceled",
+      items: { data: [{ quantity: 9, price: { id: "price_other" } }] },
+    };
+    for (const type of ["created", "updated", "deleted"]) {
+      await handleRequest(await event(`evt_s_${type}`, `customer.subscription.${type}`, otherSub), env);
+    }
+    await handleRequest(
+      await event("evt_inv_other", "invoice.paid", { customer: "cus_shared", subscription: "sub_other" }),
+      env,
+    );
+    assert.equal(await (await get(env, "/api/licence/retrieve?session_id=cs_shared")).text(), before);
+  });
+
+  it("asks Stripe to retry when it cannot tell what was bought", async () => {
+    const env = makeEnv();
+    const res = await handleRequest(
+      await signedWebhookRequest({
+        id: "evt_unknown",
+        type: "checkout.session.completed",
+        data: { object: { id: "cs_unknown", payment_status: "paid", metadata: { tier: "pro" } } },
+      }),
+      env,
+    );
+    assert.equal(res.status, 500);
+    assert.equal((await get(env, "/api/licence/status?session_id=cs_unknown")).status, 404);
   });
 });

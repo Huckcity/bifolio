@@ -85,7 +85,7 @@ Example JSON output for a valid Pro licence:
 {
   "status": "valid",
   "detail": {
-    "licence_id": "BFL-2026-381620",
+    "licence_id": "BFL-2026-7F3A9C1E5B2D48A60C9E1F37",
     "tier": "pro",
     "holder_email": "eng@example.com",
     "holder_org": "Example Localization Ltd",
