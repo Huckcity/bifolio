@@ -275,6 +275,7 @@ name = "bifolio-format"
 version = "0.3.0"
 dependencies = [
  "bifolio-core",
+ "bifolio-sync",
  "quick-xml 0.37.5",
  "serde",
  "serde_json",
