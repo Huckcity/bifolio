@@ -2633,3 +2633,285 @@ async fn static_spa_hosting_serves_assets_with_wasm_mime_and_preserves_api_tenan
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+async fn import_document(
+    app: &Router,
+    token: &str,
+    project_id: &str,
+    name: &str,
+    content: &str,
+) -> Value {
+    let (s, _, body) = send_json(
+        app,
+        Method::POST,
+        &format!("/api/v1/projects/{project_id}/documents/import"),
+        Some(token),
+        Some(json!({ "name": name, "format": "auto", "content": content })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "import {name}: {body}");
+    body
+}
+
+#[tokio::test]
+async fn auto_import_reads_the_xliff_version_from_the_file() {
+    let (_, app) = make_app();
+    let admin = signup_tenant(&app, "XLIFF Studio", "admin@xliff.test").await;
+    let project = create_project(&app, &admin.token, "XLIFF").await;
+    let xliff12 = r#"<?xml version="1.0"?><xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file original="a.txt" source-language="en" target-language="de" datatype="plaintext"><body><trans-unit id="1"><source>Save</source><target>Speichern</target></trans-unit></body></file></xliff>"#;
+    for name in ["app.xlf", "app.xliff"] {
+        let imported = import_document(&app, &admin.token, &project, name, xliff12).await;
+        assert_eq!(imported["segments"].as_array().map(Vec::len), Some(1));
+        assert_eq!(imported["segments"][0]["target_plain"], "Speichern");
+    }
+    let imported = import_document(&app, &admin.token, &project, "v2.xlf", SAMPLE_XLIFF21).await;
+    assert!(!imported["segments"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn trados_comments_reach_reviewers_and_the_exported_file() {
+    let (_, app) = make_app();
+    let admin = signup_tenant(&app, "Trados Studio", "admin@trados.test").await;
+    let project = create_project(&app, &admin.token, "Trados").await;
+    let content = r#"<xliff xmlns:sdl="http://sdl.com/FileTypes/SdlXliff/1.0" xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2"><doc-info xmlns="http://sdl.com/FileTypes/SdlXliff/1.0"><cmt-defs><cmt-def id="c1"><Comments><Comment severity="High" user="Ana" date="2026-11-04T10:00:00" version="1.0">Wrong product name.</Comment></Comments></cmt-def></cmt-defs></doc-info><file original="a.docx" source-language="en" target-language="nl" datatype="x"><body><trans-unit id="u"><source>Small.</source><seg-source><mrk mtype="seg" mid="1">Small.</mrk></seg-source><target><mrk mtype="seg" mid="1"><mrk mtype="x-sdl-comment" sdl:cid="c1">Klein.</mrk></mrk></target><sdl:seg-defs><sdl:seg id="1" conf="Draft"/></sdl:seg-defs></trans-unit></body></file></xliff>"#;
+    let imported = import_document(&app, &admin.token, &project, "a.sdlxliff", content).await;
+    let seg_id = imported["segments"][0]["id"].as_str().unwrap();
+    let doc_id = imported["segments"][0]["document_id"].as_str().unwrap();
+    let seg_url = format!("/api/v1/projects/{project}/segments/{seg_id}");
+
+    let (s, _, detail) = send_json(&app, Method::GET, &seg_url, Some(&admin.token), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(detail["imported_notes"][0]["author"], "Ana");
+    assert_eq!(detail["imported_notes"][0]["text"], "Wrong product name.");
+
+    let (s, _, _) = send_json(
+        &app,
+        Method::PATCH,
+        &seg_url,
+        Some(&admin.token),
+        Some(json!({ "target_text": "Mini.", "approved": true, "state": "reviewed" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+
+    let (s, _, bytes) = send_raw(
+        &app,
+        Method::GET,
+        &format!("/api/v1/projects/{project}/documents/{doc_id}/export"),
+        Some(&admin.token),
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let exported = String::from_utf8(bytes).unwrap();
+    for expected in [
+        r#"<cmt-def id="c1">"#,
+        "Wrong product name.",
+        r#"sdl:cid="c1">Mini.</mrk>"#,
+        r#"conf="ApprovedTranslation""#,
+    ] {
+        assert!(
+            exported.contains(expected),
+            "missing {expected}: {exported}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn nested_documents_do_not_stop_the_server() {
+    let (_, app) = make_app();
+    let admin = signup_tenant(&app, "Nested", "admin@nested.test").await;
+    let project = create_project(&app, &admin.token, "Nested").await;
+    let message = format!(
+        "{}x{}",
+        "{a, select, other {".repeat(5_000),
+        "}}".repeat(5_000)
+    );
+    let content = format!(
+        r#"<xliff version="1.2"><file original="a" source-language="en" target-language="de"><body><trans-unit id="1"><source>{message}</source><target>{message}</target></trans-unit></body></file></xliff>"#
+    );
+    let imported = import_document(&app, &admin.token, &project, "a.xlf", &content).await;
+    let doc_id = imported["segments"][0]["document_id"].as_str().unwrap();
+    let (s, _, report) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/projects/{project}/documents/{doc_id}/lqa"),
+        Some(&admin.token),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{report}");
+    assert!(report.to_string().contains("nested too deeply"));
+}
+
+#[tokio::test]
+async fn tm_lookups_see_every_write_at_once() {
+    let dir = std::env::temp_dir().join(format!("bifolio-tm-{}", uuid::Uuid::new_v4()));
+    let mut on_disk = ServerConfig::for_tests();
+    on_disk.db_path = Some(dir.join("server.db"));
+    for cfg in [ServerConfig::for_tests(), on_disk] {
+        let (_, app) = make_app_with_config(cfg);
+        let admin = signup_tenant(&app, "TM Studio", "admin@tm.test").await;
+        let a = create_project(&app, &admin.token, "Project A").await;
+        let b = create_project(&app, &admin.token, "Project B").await;
+        let query = async |project: &str| {
+            let (s, _, body) = send_json(
+                &app,
+                Method::POST,
+                &format!("/api/v1/projects/{project}/tm/query"),
+                Some(&admin.token),
+                Some(json!({ "source_text": "Open the file", "source_locale": "en", "target_locale": "de" })),
+            )
+            .await;
+            assert_eq!(s, StatusCode::OK, "{body}");
+            let target = body["matches"].to_string();
+            (body["total_tm_units"].as_u64().unwrap(), target)
+        };
+        let save = async |project: &str, id: Option<&str>, target: &str, tenant_wide: bool| {
+            let (s, _, body) = send_json(
+                &app,
+                Method::POST,
+                &format!("/api/v1/projects/{project}/tm/entries"),
+                Some(&admin.token),
+                Some(json!({
+                    "id": id, "source_text": "Open the file", "target_text": target,
+                    "source_locale": "en", "target_locale": "de", "tenant_wide": tenant_wide
+                })),
+            )
+            .await;
+            assert!(s.is_success(), "{body}");
+            body["id"].as_str().unwrap().to_string()
+        };
+
+        // Load both memories while empty, so every later answer depends on the updates.
+        assert_eq!(query(&a).await.0, 0);
+        assert_eq!(query(&b).await.0, 0);
+
+        let id = save(&a, None, "Datei erste", false).await;
+        let (count, target) = query(&a).await;
+        assert_eq!(count, 1);
+        assert!(target.contains("Datei erste"), "{target}");
+        assert_eq!(
+            query(&b).await.0,
+            0,
+            "project entries stay in their project"
+        );
+
+        // Updating from another project keeps the entry where it was.
+        save(&b, Some(&id), "Datei zweite", false).await;
+        let (count, target) = query(&a).await;
+        assert_eq!(count, 1);
+        assert!(target.contains("Datei zweite"), "{target}");
+        assert_eq!(query(&b).await.0, 0);
+
+        save(&a, None, "Datei alle", true).await;
+        assert_eq!(query(&a).await.0, 2);
+        assert_eq!(query(&b).await.0, 1);
+
+        let (s, _, _) = send_json(
+            &app,
+            Method::DELETE,
+            &format!("/api/v1/projects/{a}/tm/entries/{id}"),
+            Some(&admin.token),
+            None,
+        )
+        .await;
+        assert!(s.is_success());
+        assert_eq!(query(&a).await.0, 1);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn seat_limit_holds_for_reactivation_and_after_a_downgrade() {
+    let (_, app) = make_app();
+    let admin = signup_tenant(&app, "Seats", "admin@seats.test").await;
+    upgrade_tenant_via_webhook(&app, &admin.tenant_id, "team", 3, "evt_seats_up").await;
+
+    let add = async |email: &str| {
+        send_json(
+            &app,
+            Method::POST,
+            "/api/v1/auth/members",
+            Some(&admin.token),
+            Some(json!({ "email": email, "password": "RolePassword!2026", "role": "translator" })),
+        )
+        .await
+    };
+    let set_active = async |id: &str, active: bool| {
+        send_json(
+            &app,
+            Method::PATCH,
+            &format!("/api/v1/auth/members/{id}"),
+            Some(&admin.token),
+            Some(json!({ "active": active })),
+        )
+        .await
+        .0
+    };
+    let login = async |email: &str| {
+        let (s, _, body) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/auth/login",
+            None,
+            Some(json!({ "email": email, "password": "RolePassword!2026" })),
+        )
+        .await;
+        (s, body["token"].as_str().unwrap_or_default().to_string())
+    };
+    let me = async |token: &str| {
+        send_json(&app, Method::GET, "/api/v1/auth/me", Some(token), None)
+            .await
+            .0
+    };
+
+    let first = add("first@seats.test").await.2["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let second = add("second@seats.test").await.2["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Swap a member out, fill the seat, then try to bring the first one back.
+    assert_eq!(set_active(&first, false).await, StatusCode::OK);
+    assert_eq!(add("third@seats.test").await.0, StatusCode::CREATED);
+    assert_eq!(set_active(&first, true).await, StatusCode::PAYMENT_REQUIRED);
+    assert_eq!(
+        add("fourth@seats.test").await.0,
+        StatusCode::PAYMENT_REQUIRED
+    );
+    // Updating a member who is already active needs no free seat.
+    assert_eq!(set_active(&second, true).await, StatusCode::OK);
+
+    let (_, second_token) = login("second@seats.test").await;
+    let (_, third_token) = login("third@seats.test").await;
+    assert_eq!(me(&second_token).await, StatusCode::OK);
+    assert_eq!(me(&third_token).await, StatusCode::OK);
+
+    // Two seats for three active members: the admin and the longest-standing member keep theirs.
+    upgrade_tenant_via_webhook(&app, &admin.tenant_id, "team", 2, "evt_seats_down").await;
+    assert_eq!(me(&admin.token).await, StatusCode::OK);
+    assert_eq!(me(&second_token).await, StatusCode::OK);
+    assert_eq!(me(&third_token).await, StatusCode::PAYMENT_REQUIRED);
+    assert_eq!(
+        login("third@seats.test").await.0,
+        StatusCode::PAYMENT_REQUIRED
+    );
+
+    // The admin chooses who works by deactivating someone else.
+    assert_eq!(set_active(&second, false).await, StatusCode::OK);
+    assert_eq!(me(&third_token).await, StatusCode::OK);
+    assert_eq!(
+        set_active(&second, true).await,
+        StatusCode::PAYMENT_REQUIRED
+    );
+
+    // Paying for the seat again restores access with nothing else to do.
+    upgrade_tenant_via_webhook(&app, &admin.tenant_id, "team", 3, "evt_seats_up_again").await;
+    assert_eq!(set_active(&second, true).await, StatusCode::OK);
+    assert_eq!(me(&second_token).await, StatusCode::OK);
+}

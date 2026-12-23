@@ -134,19 +134,20 @@ pub struct CreateGlossaryRequest {
     pub tenant_wide: bool,
 }
 
-/// Build an isolated in-memory `bifolio_tm::SqliteTmStore` populated exclusively with
-/// units belonging to `tenant_id` (and optionally `project_id`).
-fn build_tenant_tm_engine(
+/// Run `f` against the caller's project memory on a blocking thread, so that loading or
+/// searching a large memory does not stall other requests.
+async fn with_project_tm<T: Send + 'static>(
     state: &AppState,
-    tenant_id: &str,
-    project_id: Option<&str>,
-) -> ApiResult<SqliteTmStore> {
-    let units = state.db.load_tm_units_for_tenant(tenant_id, project_id)?;
-    let mut store = SqliteTmStore::open_in_memory()?;
-    for unit in units {
-        store.upsert(unit)?;
-    }
-    Ok(store)
+    auth: &AuthContext,
+    project_id: &str,
+    f: impl FnOnce(&SqliteTmStore) -> ApiResult<T> + Send + 'static,
+) -> ApiResult<T> {
+    let db = state.db.clone();
+    let tenant_id = auth.tenant_id.clone();
+    let project_id = project_id.to_string();
+    tokio::task::spawn_blocking(move || db.with_project_tm(&tenant_id, &project_id, f))
+        .await
+        .map_err(|e| ApiError::Internal(format!("translation memory task failed: {e}")))?
 }
 
 /// `POST /api/v1/projects/{id}/tm/entries` — upsert a TM unit inside the caller's tenant.
@@ -390,9 +391,7 @@ pub async fn query_tm(
     };
 
     let query_plain = source.plain_text();
-    let store = build_tenant_tm_engine(&state, &auth.tenant_id, Some(&project_id))?;
-    let total_tm_units = store.count()?;
-    let matches = store.query(&TmQuery {
+    let query = TmQuery {
         source,
         source_locale,
         target_locale,
@@ -402,7 +401,11 @@ pub async fn query_tm(
         min_score: req.min_score.min(100),
         max_results: req.max_results.clamp(1, 50),
         domain: req.domain,
-    })?;
+    };
+    let (total_tm_units, matches) = with_project_tm(&state, &auth, &project_id, move |store| {
+        Ok((store.count()?, store.query(&query)?))
+    })
+    .await?;
 
     Ok(Json(QueryTmResponse {
         query: query_plain,
@@ -429,8 +432,10 @@ pub async fn concordance_tm(
         return Err(ApiError::BadRequest("term must not be empty".to_string()));
     }
     let locale = LocaleId::parse(&req.locale)?;
-    let store = build_tenant_tm_engine(&state, &auth.tenant_id, Some(&project_id))?;
-    let hits = store.concordance(req.term.trim(), &locale, req.limit.clamp(1, 100))?;
+    let hits = with_project_tm(&state, &auth, &project_id, move |store| {
+        Ok(store.concordance(req.term.trim(), &locale, req.limit.clamp(1, 100))?)
+    })
+    .await?;
     Ok(Json(hits))
 }
 
@@ -455,7 +460,11 @@ pub async fn leverage_tm(
         live_doc
     } else if let Some(ref content) = req.content {
         let filename = req.filename.as_deref().unwrap_or("inline.xlf");
-        let fmt = resolve_source_format(req.format.as_deref().unwrap_or("auto"), filename)?;
+        let fmt = resolve_source_format(
+            req.format.as_deref().unwrap_or("auto"),
+            filename,
+            Some(content),
+        )?;
         MultiFormatCodec.parse(content.as_bytes(), fmt)?
     } else {
         return Err(ApiError::BadRequest(
@@ -471,8 +480,11 @@ pub async fn leverage_tm(
         doc.target_locale = Some(LocaleId::parse(first)?);
     }
 
-    let store = build_tenant_tm_engine(&state, &auth.tenant_id, Some(&project_id))?;
-    let report = store.leverage(&doc, req.min_score.min(100))?;
+    let min_score = req.min_score.min(100);
+    let report = with_project_tm(&state, &auth, &project_id, move |store| {
+        Ok(store.leverage(&doc, min_score)?)
+    })
+    .await?;
     Ok(Json(report))
 }
 

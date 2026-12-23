@@ -72,7 +72,41 @@ impl SourceFormat {
         )
     }
 
+    /// Infer the `SourceFormat` of a file from its name and, where the name is ambiguous,
+    /// its content. XLIFF 1.2 and 2.x share the `.xlf` and `.xliff` extensions.
+    pub fn detect(path: &str, content: &[u8]) -> Option<Self> {
+        match Self::from_path_hint(path)? {
+            Self::Xliff21 => Some(Self::xliff_version(content).unwrap_or(Self::Xliff21)),
+            other => Some(other),
+        }
+    }
+
+    /// Read the XLIFF version declared on the root element of `content`, if it has one.
+    pub fn xliff_version(content: &[u8]) -> Option<Self> {
+        let text = String::from_utf8_lossy(content);
+        let root = xliff_root_tag(&text)?;
+        let version = root.match_indices("version").find_map(|(at, name)| {
+            // Skip prefixed attributes such as `sdl:version`.
+            if !root[..at].ends_with(|c: char| c.is_ascii_whitespace()) {
+                return None;
+            }
+            let value = root[at + name.len()..].trim_start().strip_prefix('=')?;
+            let value = value.trim_start();
+            let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+            value[1..].split(quote).next()
+        })?;
+        match version.trim() {
+            "2.0" => Some(Self::Xliff20),
+            v if v.starts_with("1.") => Some(Self::Xliff12),
+            v if v.starts_with("2.") => Some(Self::Xliff21),
+            _ => None,
+        }
+    }
+
     /// Infer a likely `SourceFormat` from a filename or extension.
+    ///
+    /// Use [`SourceFormat::detect`] when the content is to hand: an `.xlf` file is reported
+    /// here as XLIFF 2.1 whatever version it holds.
     pub fn from_path_hint(path: &str) -> Option<Self> {
         let lower = path.to_ascii_lowercase();
         if lower.ends_with(".sdlxliff") {
@@ -109,6 +143,25 @@ impl SourceFormat {
             None
         }
     }
+}
+
+/// The attributes of the root `<xliff>` start tag, ignoring any prolog and comments.
+fn xliff_root_tag(text: &str) -> Option<&str> {
+    let mut rest = text;
+    loop {
+        rest = &rest[rest.find('<')? + 1..];
+        let end = if rest.starts_with("!--") {
+            "-->"
+        } else if rest.starts_with(['?', '!']) {
+            ">"
+        } else {
+            break;
+        };
+        rest = &rest[rest.find(end)? + end.len()..];
+    }
+    let (tag, _) = rest.split_once('>')?;
+    let (name, attributes) = tag.split_at(tag.find(|c: char| c.is_ascii_whitespace())?);
+    (name == "xliff" || name.ends_with(":xliff")).then_some(attributes)
 }
 
 /// Preserved line-ending convention for lossless skeleton reconstruction.
@@ -478,5 +531,58 @@ impl Document {
                 .iter()
                 .flat_map(move |u| u.segments.iter().map(move |s| (f, u, s)))
         })
+    }
+}
+
+#[cfg(test)]
+mod format_detection_tests {
+    use super::SourceFormat;
+
+    #[test]
+    fn xliff_version_comes_from_the_root_element() {
+        let detect = |content: &str| SourceFormat::detect("de.xlf", content.as_bytes());
+        for (content, expected) in [
+            (r#"<xliff version="1.2" xmlns="x">"#, SourceFormat::Xliff12),
+            (
+                "<xliff xmlns='x'\n  version = '1.2'>",
+                SourceFormat::Xliff12,
+            ),
+            (r#"<xliff version="1.1">"#, SourceFormat::Xliff12),
+            (r#"<xliff version="2.0">"#, SourceFormat::Xliff20),
+            (r#"<xliff version="2.1">"#, SourceFormat::Xliff21),
+            (
+                r#"<x:xliff xmlns:x="u" version="1.2">"#,
+                SourceFormat::Xliff12,
+            ),
+            (
+                "\u{feff}<?xml version=\"1.0\"?>\n<!-- <xliff version=\"2.0\"> -->\n<!DOCTYPE xliff>\n<xliff version=\"1.2\">",
+                SourceFormat::Xliff12,
+            ),
+            // Only the root element counts, not text that mentions another version.
+            (
+                r#"<xliff sdl:version="1.0" version="2.1"><note>version="1.2"</note>"#,
+                SourceFormat::Xliff21,
+            ),
+            // Nothing usable: fall back to the extension.
+            ("", SourceFormat::Xliff21),
+            ("<xliff", SourceFormat::Xliff21),
+            ("<xliff version=\"", SourceFormat::Xliff21),
+        ] {
+            assert_eq!(detect(content), Some(expected), "{content}");
+        }
+    }
+
+    #[test]
+    fn unambiguous_extensions_ignore_the_content() {
+        let xliff12 = br#"<xliff version="1.2">"#;
+        assert_eq!(
+            SourceFormat::detect("a.sdlxliff", xliff12),
+            Some(SourceFormat::SdlXliff)
+        );
+        assert_eq!(
+            SourceFormat::detect("a.po", xliff12),
+            Some(SourceFormat::GettextPo)
+        );
+        assert_eq!(SourceFormat::detect("a.bin", xliff12), None);
     }
 }

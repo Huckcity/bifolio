@@ -726,14 +726,19 @@ describe("Bifolio Billing Worker", () => {
 
   it("gives the same live resend answer for holders and strangers, and never claims an unsent email", async () => {
     const live = { STRIPE_KEY: "rk_live_test_resend", ALLOW_LIVE_STRIPE: "1" };
-    const sent: string[] = [];
+    const sent: Parameters<NonNullable<WorkerEnv["EMAIL"]>["send"]>[0][] = [];
+    let mailerDown = false;
     const env = makeEnv({
       ...live,
-      RESEND_EMAIL_WEBHOOK: "https://mail.mock.local/send",
-      __fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
-        sent.push(String(init?.body));
-        return new Response("{}", { status: 200 });
-      }) as typeof fetch,
+      EMAIL_FROM: "Bifolio <licence@mail.example.com>",
+      EMAIL_REPLY_TO: "support@example.com",
+      EMAIL: {
+        send: async (message) => {
+          if (mailerDown) throw new Error("internal detail");
+          sent.push(message);
+          return { messageId: "m1" };
+        },
+      },
     });
     await mintPro(env, "resend_1", "holder@example.com", true);
     const holder = await resend(env, "holder@example.com");
@@ -741,6 +746,25 @@ describe("Bifolio Billing Worker", () => {
     assert.equal(holder.status, stranger.status);
     assert.equal(await holder.text(), await stranger.text());
     assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.to, "holder@example.com");
+    assert.deepEqual(sent[0]!.from, { name: "Bifolio", email: "licence@mail.example.com" });
+    assert.equal(sent[0]!.replyTo, "support@example.com");
+    const record = (await (await get(env, "/api/licence/retrieve?session_id=cs_resend_1")).json()) as {
+      licence_key: string;
+    };
+    assert.ok(sent[0]!.text.includes(record.licence_key), "the email must carry the whole key");
+
+    mailerDown = true;
+    const failed = await resend(env, "holder@example.com");
+    assert.equal(failed.status, 502);
+    assert.ok(!(await failed.text()).includes("internal detail"));
+    mailerDown = false;
+
+    // One inbox gets at most three an hour, and the answer does not change.
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await resend(env, "holder@example.com")).status, 200);
+    }
+    assert.equal(sent.length, 3);
 
     const noMailer = await resend(makeEnv(live), "holder@example.com");
     assert.equal(noMailer.status, 503);

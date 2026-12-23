@@ -351,6 +351,18 @@ impl SqliteTmStore {
         Ok(count)
     }
 
+    /// Remove the unit with this ID, returning whether it was stored.
+    pub fn remove(&mut self, id: &str) -> Result<bool> {
+        let removed = self
+            .conn
+            .execute("DELETE FROM tm_units WHERE id = ?1", params![id])
+            .map_err(|e| BifolioError::Storage(e.to_string()))?;
+        if removed > 0 {
+            self.mark_dirty()?;
+        }
+        Ok(removed > 0)
+    }
+
     /// Stream-import a TMX 1.4b file directly into this SQLite TM store.
     pub fn import_tmx_file(&mut self, path: impl AsRef<Path>) -> Result<usize> {
         let file = File::open(path)?;

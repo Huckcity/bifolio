@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::auth::{
-    AuthContext, Role, hash_password, issue_session_token, normalize_email, verify_password,
+    AuthContext, Role, hash_password, issue_session_token, normalize_email, require_seat,
+    verify_password,
 };
 use crate::db::{AuditLogRecord, NewAuditLogInput, TenantRecord, UserRecord};
 use crate::error::{ApiError, ApiResult};
@@ -151,6 +152,8 @@ pub async fn login(
             "invalid email or password".to_string(),
         ));
     }
+
+    require_seat(&state, &user)?;
 
     let tenant = state
         .db

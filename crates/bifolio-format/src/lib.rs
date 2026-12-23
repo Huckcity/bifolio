@@ -70,9 +70,9 @@ impl FormatCodec for MultiFormatCodec {
 
         match format {
             SourceFormat::Xliff21 | SourceFormat::Xliff20 => xliff2::parse_xliff2(text, format),
-            SourceFormat::Xliff12 | SourceFormat::SdlXliff | SourceFormat::MqXliff => {
-                xliff12::parse_xliff12(text, format)
-            }
+            SourceFormat::Xliff12 => xliff12::parse_xliff12(text, format),
+            SourceFormat::SdlXliff => bifolio_sync::parse_sdlxliff(input),
+            SourceFormat::MqXliff => bifolio_sync::parse_mqxliff(input),
             SourceFormat::GettextPo | SourceFormat::GettextPot => po::parse_po(text, format),
             SourceFormat::FluentFtl => ftl::parse_ftl_doc(text),
             SourceFormat::AndroidXml => android::parse_android_xml(text),
@@ -92,9 +92,9 @@ impl FormatCodec for MultiFormatCodec {
     fn emit(&self, doc: &Document, format: SourceFormat) -> Result<Vec<u8>> {
         let rendered = match format {
             SourceFormat::Xliff21 | SourceFormat::Xliff20 => xliff2::emit_xliff21(doc),
-            SourceFormat::Xliff12 | SourceFormat::SdlXliff | SourceFormat::MqXliff => {
-                xliff12::emit_xliff12(doc)
-            }
+            SourceFormat::Xliff12 => xliff12::emit_xliff12(doc),
+            SourceFormat::SdlXliff => return bifolio_sync::emit_sdlxliff(doc),
+            SourceFormat::MqXliff => return bifolio_sync::emit_mqxliff(doc),
             SourceFormat::GettextPo | SourceFormat::GettextPot => po::emit_po(doc),
             SourceFormat::FluentFtl => ftl::emit_ftl(doc),
             SourceFormat::AndroidXml => android::emit_android_xml(doc),

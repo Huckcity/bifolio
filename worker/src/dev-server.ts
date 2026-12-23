@@ -26,7 +26,6 @@ const env: WorkerEnv = {
   PLANS: process.env.PLANS || "",
   PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL || `http://${host}:${port}`,
   BILLING_PORTAL_URL: process.env.BILLING_PORTAL_URL || "",
-  RESEND_EMAIL_WEBHOOK: process.env.RESEND_EMAIL_WEBHOOK || "",
   __memoryStore: store,
 };
 

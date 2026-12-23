@@ -45,7 +45,7 @@ export interface ResendAuditEntry {
   email: string;
   licence_ids: string[];
   dispatched_at: string;
-  delivery_mode: "webhook" | "dev_memory";
+  delivery_mode: "email" | "dev_memory";
 }
 
 export interface StorageBackend {
@@ -185,6 +185,12 @@ export class LicenceRepository {
       if (rec) records.push(rec);
     }
     return records;
+  }
+
+  /** How many times this address was sent its keys since `since` (ISO time). */
+  async countResends(email: string, since: string): Promise<number> {
+    const log = await this.backend.getJson<ResendAuditEntry[]>(`resend:${email.trim().toLowerCase()}`);
+    return (log ?? []).filter((entry) => entry.dispatched_at >= since).length;
   }
 
   async recordResend(entry: ResendAuditEntry): Promise<void> {

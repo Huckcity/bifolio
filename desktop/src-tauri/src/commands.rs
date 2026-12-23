@@ -351,18 +351,8 @@ pub struct LicenceStatusResponse {
 
 fn detect_format(path: &str, content: &str) -> SourceFormat {
     let trimmed = content.trim_start();
-    if let Some(hint) = SourceFormat::from_path_hint(path) {
-        if matches!(hint, SourceFormat::Xliff21)
-            && (trimmed.contains("version=\"1.2\"") || trimmed.contains("version='1.2'"))
-        {
-            return SourceFormat::Xliff12;
-        }
-        if matches!(hint, SourceFormat::Xliff21)
-            && (trimmed.contains("version=\"2.0\"") || trimmed.contains("version='2.0'"))
-        {
-            return SourceFormat::Xliff20;
-        }
-        return hint;
+    if let Some(format) = SourceFormat::detect(path, content.as_bytes()) {
+        return format;
     }
 
     if trimmed.starts_with('<') {
@@ -373,13 +363,7 @@ fn detect_format(path: &str, content: &str) -> SourceFormat {
             return SourceFormat::MqXliff;
         }
         if trimmed.contains("<xliff") {
-            if trimmed.contains("version=\"1.2\"") || trimmed.contains("version='1.2'") {
-                return SourceFormat::Xliff12;
-            }
-            if trimmed.contains("version=\"2.0\"") || trimmed.contains("version='2.0'") {
-                return SourceFormat::Xliff20;
-            }
-            return SourceFormat::Xliff21;
+            return SourceFormat::xliff_version(content.as_bytes()).unwrap_or(SourceFormat::Xliff21);
         }
         if trimmed.contains("<tmx") {
             return SourceFormat::Tmx14b;

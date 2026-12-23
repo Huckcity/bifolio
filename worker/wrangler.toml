@@ -18,6 +18,8 @@ STRIPE_VERSION = "2025-08-27.basil"
 LICENCE_KEY_ID = "prod-2026-1"
 PUBLIC_BASE_URL = "https://bifolio.io"
 ALLOWED_ORIGIN = "https://bifolio.io,https://www.bifolio.io,https://huckcity.github.io"
+EMAIL_FROM = "Bifolio <licence@mail.bifolio.io>"
+EMAIL_REPLY_TO = "support@bifolio.io"
 BILLING_PORTAL_URL = "https://billing.stripe.com/p/login/5kQdR9eR6fX66zY2X83Ru00"
 ALLOW_LIVE_STRIPE = "1"
 STRIPE_PRICE_PRO = "price_1UidQUI9ym0eRrS26e7S7gJc"
@@ -29,6 +31,11 @@ PLANS = '{"plink_1UidQVI9ym0eRrS2q8oaJL8n":"pro","plink_1UidQXI9ym0eRrS2AOOIwRrO
 binding = "LICENCE_STORE"
 id = "0ae7528944094ab3b631dfdf78c65bed"
 
+# Sends lost keys. mail.bifolio.io is set up for Email Sending in this account.
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["licence@mail.bifolio.io"]
+
 # Per client address, across /claim and /api/licence/*.
 [[ratelimits]]
 name = "LICENCE_RATE_LIMITER"
@@ -39,4 +46,3 @@ simple = { limit = 20, period = 60 }
 # - STRIPE_KEY                 (live key; guarded by ALLOW_LIVE_STRIPE=1)
 # - STRIPE_WEBHOOK_SECRET      (whsec_... for we_1UidQiI9ym0eRrS23wxRnYr9)
 # - ED25519_PRIVATE_KEY_HEX    (64-char hex 32-byte Ed25519 seed for key_id=prod-2026-1)
-# - RESEND_EMAIL_WEBHOOK       (optional transactional email bridge)

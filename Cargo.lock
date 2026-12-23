@@ -181,6 +181,7 @@ name = "bifolio-format"
 version = "0.3.0"
 dependencies = [
  "bifolio-core",
+ "bifolio-sync",
  "quick-xml",
  "serde",
  "serde_json",
@@ -212,6 +213,7 @@ name = "bifolio-lqa"
 version = "0.3.0"
 dependencies = [
  "bifolio-core",
+ "bifolio-format",
  "bifolio-icu",
  "regex",
 ]
