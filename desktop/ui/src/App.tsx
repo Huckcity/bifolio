@@ -606,7 +606,7 @@ export function App() {
             <img src="./favicon.svg" alt="Bifolio mark" />
             <span className="brand-name">Bifolio</span>
           </div>
-          <span className="brand-edition">Desktop v0.3.0</span>
+          <span className="brand-edition">Desktop v0.3.1</span>
         </div>
 
         <div className="toolbar-actions">

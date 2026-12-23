@@ -2,7 +2,7 @@
 
 [package]
 name = "bifolio-desktop"
-version = "0.3.0"
+version = "0.3.1"
 description = "Bifolio Native Desktop Localization Workbench (CAT, SQLite TM, TBX, 44-Rule LQA)"
 authors = ["ALGD LTD <support@bifolio.io>"]
 edition = "2024"
