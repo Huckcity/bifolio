@@ -513,10 +513,14 @@ fn ast_uses_count_ref(nodes: &[IcuAst], var_name: &str) -> bool {
 // Strict recursive-descent ICU MessageFormat 1 parser
 // ---------------------------------------------------------------------------
 
+/// Same limit as the `bifolio-icu` parsers. It also bounds the recursive AST walks above.
+const MAX_NESTING_DEPTH: usize = 64;
+
 struct IcuParser<'a> {
     input: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 pub fn parse_icu_strict(input: &str) -> std::result::Result<Vec<IcuAst>, (String, usize)> {
@@ -524,6 +528,7 @@ pub fn parse_icu_strict(input: &str) -> std::result::Result<Vec<IcuAst>, (String
         input,
         bytes: input.as_bytes(),
         pos: 0,
+        depth: 0,
     };
     let nodes = parser.parse_message(false, false)?;
     if parser.pos < parser.bytes.len() {
@@ -894,8 +899,16 @@ impl<'a> IcuParser<'a> {
                 return Err((format!("expected '{{' after selector '{key}'"), self.pos));
             }
             let branch_open = self.pos;
+            if self.depth >= MAX_NESTING_DEPTH {
+                return Err((
+                    format!("ICU message is nested too deeply (limit {MAX_NESTING_DEPTH})"),
+                    branch_open,
+                ));
+            }
             self.pos += 1;
+            self.depth += 1;
             let body = self.parse_message(true, is_plural)?;
+            self.depth -= 1;
             if self.peek() != Some(b'}') {
                 return Err((format!("unclosed '{{' in branch '{key}'"), branch_open));
             }

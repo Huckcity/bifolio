@@ -346,7 +346,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
         Commands::Inspect { file, format, json } => {
             let bytes = fs::read(&file)?;
-            let fmt = resolve_format(&format, &file)?;
+            let fmt = resolve_format(&format, &file, Some(&bytes))?;
             let doc = codec.parse(&bytes, fmt)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&doc)?);
@@ -371,7 +371,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             json,
         } => {
             let bytes = fs::read(&file)?;
-            let fmt = resolve_format(&format, &file)?;
+            let fmt = resolve_format(&format, &file, Some(&bytes))?;
             let mut doc = codec.parse(&bytes, fmt)?;
             if let Some(sl) = source_locale {
                 doc.source_locale = LocaleId::parse(&sl)?;
@@ -409,7 +409,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         } => {
             let bytes = fs::read(&xlf)?;
             let doc = codec.parse(&bytes, SourceFormat::Xliff21)?;
-            let out_fmt = resolve_format(&format, &output)?;
+            let out_fmt = resolve_format(&format, &output, None)?;
             let out_bytes = codec.emit(&doc, out_fmt)?;
             if let Some(parent) = output.parent()
                 && !parent.as_os_str().is_empty()
@@ -439,7 +439,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             json,
         } => {
             let bytes = fs::read(&file)?;
-            let fmt = resolve_format(&format, &file)?;
+            let fmt = resolve_format(&format, &file, Some(&bytes))?;
             let doc = codec.parse(&bytes, fmt)?;
             let out_bytes = codec.emit(&doc, fmt)?;
             if let Some(parent) = output.parent()
@@ -869,7 +869,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             }
             let store = SqliteTmStore::open(&db)?;
             let bytes = fs::read(&file)?;
-            let fmt = resolve_format(&format, &file)?;
+            let fmt = resolve_format(&format, &file, Some(&bytes))?;
             let doc = codec.parse(&bytes, fmt)?;
             let report = store.leverage(&doc, min_score)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
@@ -929,7 +929,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
                         .unwrap_or_else(|| case.id.clone());
                     let doc = if let Some(fp) = case.file {
                         let bytes = fs::read(&fp)?;
-                        let fmt = resolve_format(case.format.as_deref().unwrap_or("auto"), &fp)?;
+                        let fmt = resolve_format(
+                            case.format.as_deref().unwrap_or("auto"),
+                            &fp,
+                            Some(&bytes),
+                        )?;
                         codec.parse(&bytes, fmt)?
                     } else {
                         let src_loc =
@@ -1035,7 +1039,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 BifolioError::InvalidArgument("provide <file> or --batch <jsonl>".into())
             })?;
             let bytes = fs::read(&file_path)?;
-            let fmt = resolve_format(&format, &file_path)?;
+            let fmt = resolve_format(&format, &file_path, Some(&bytes))?;
             let doc = codec.parse(&bytes, fmt)?;
             let report = lqa.check(&doc, &cfg, gloss.as_ref())?;
             if let Some(sarif_path) = sarif {
@@ -1111,13 +1115,17 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let mut all_sarif_results = Vec::new();
 
             for path in discovered {
-                let Some(fmt) = SourceFormat::from_path_hint(&path.display().to_string()) else {
-                    continue;
-                };
-                if matches!(fmt, SourceFormat::Tmx14b | SourceFormat::TbxV3) {
+                let path_str = path.display().to_string();
+                if matches!(
+                    SourceFormat::from_path_hint(&path_str),
+                    None | Some(SourceFormat::Tmx14b | SourceFormat::TbxV3)
+                ) {
                     continue;
                 }
                 let bytes = fs::read(&path)?;
+                let Some(fmt) = SourceFormat::detect(&path_str, &bytes) else {
+                    continue;
+                };
                 let mut doc = codec.parse(&bytes, fmt)?;
                 if let Some(ref tl) = target_override {
                     doc.target_locale = Some(tl.clone());
@@ -1302,10 +1310,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
             if let Some(code) = check_command_gate(licence_arg, "diff", Feature::Lqa, json)? {
                 return Ok(code);
             }
-            let fmt_b = resolve_format(&format, &base)?;
-            let fmt_h = resolve_format(&format, &head)?;
-            let base_doc = codec.parse(&fs::read(&base)?, fmt_b)?;
-            let head_doc = codec.parse(&fs::read(&head)?, fmt_h)?;
+            let base_bytes = fs::read(&base)?;
+            let head_bytes = fs::read(&head)?;
+            let fmt_b = resolve_format(&format, &base, Some(&base_bytes))?;
+            let fmt_h = resolve_format(&format, &head, Some(&head_bytes))?;
+            let base_doc = codec.parse(&base_bytes, fmt_b)?;
+            let head_doc = codec.parse(&head_bytes, fmt_h)?;
             let diff = semantic_diff(
                 &base_doc,
                 &head_doc,
@@ -1504,8 +1514,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             {
                 return Ok(code);
             }
-            let fmt = resolve_format(&format, &file)?;
-            let doc = codec.parse(&fs::read(&file)?, fmt)?;
+            let bytes = fs::read(&file)?;
+            let fmt = resolve_format(&format, &file, Some(&bytes))?;
+            let doc = codec.parse(&bytes, fmt)?;
             if let Some(parent) = output.parent()
                 && !parent.as_os_str().is_empty()
             {
@@ -1595,9 +1606,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             for mapping in &parsed.files {
                 let src_candidate = root_dir.join(&mapping.source);
                 if src_candidate.is_file()
-                    && let Some(fmt) = SourceFormat::from_path_hint(&mapping.source)
+                    && SourceFormat::from_path_hint(&mapping.source).is_some()
+                    && let bytes = fs::read(&src_candidate)?
+                    && let Some(fmt) = SourceFormat::detect(&mapping.source, &bytes)
                 {
-                    let mut sdoc = codec.parse(&fs::read(&src_candidate)?, fmt)?;
+                    let mut sdoc = codec.parse(&bytes, fmt)?;
                     sdoc.source_locale = parsed.project.source_locale.clone();
                     source_docs.push(sdoc);
                 }
@@ -1605,9 +1618,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     let resolved = resolve_target_path(&mapping.target, &mapping.source, loc);
                     let trg_candidate = root_dir.join(&resolved);
                     if trg_candidate.is_file()
-                        && let Some(fmt) = SourceFormat::from_path_hint(&resolved)
+                        && SourceFormat::from_path_hint(&resolved).is_some()
+                        && let bytes = fs::read(&trg_candidate)?
+                        && let Some(fmt) = SourceFormat::detect(&resolved, &bytes)
                     {
-                        let mut tdoc = codec.parse(&fs::read(&trg_candidate)?, fmt)?;
+                        let mut tdoc = codec.parse(&bytes, fmt)?;
                         tdoc.target_locale = Some(loc.clone());
                         target_docs.entry(loc.clone()).or_default().push(tdoc);
                     }
@@ -1798,9 +1813,18 @@ fn is_safe_pretranslation(icu: &DefaultIcuEngine, fmt: SourceFormat, src: &str, 
             || trg.contains('}') != src.contains('}')))
 }
 
-fn resolve_format(flag: &str, path: &Path) -> Result<SourceFormat> {
+fn detect_format(path: &str, content: Option<&[u8]>) -> Option<SourceFormat> {
+    match content {
+        Some(content) => SourceFormat::detect(path, content),
+        None => SourceFormat::from_path_hint(path),
+    }
+}
+
+/// Resolve `--format`. For "auto", `content` settles which XLIFF version an `.xlf` file holds;
+/// pass `None` for a file that is about to be written.
+fn resolve_format(flag: &str, path: &Path, content: Option<&[u8]>) -> Result<SourceFormat> {
     match flag.trim().to_ascii_lowercase().as_str() {
-        "auto" => SourceFormat::from_path_hint(&path.display().to_string())
+        "auto" => detect_format(&path.display().to_string(), content)
             .ok_or_else(|| BifolioError::UnsupportedFormat(path.display().to_string())),
         "xliff2" | "xliff21" | "xlf2" => Ok(SourceFormat::Xliff21),
         "xliff20" => Ok(SourceFormat::Xliff20),

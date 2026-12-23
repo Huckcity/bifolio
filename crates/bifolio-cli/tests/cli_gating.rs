@@ -695,3 +695,26 @@ fn valid_pro_key_unlocks_all_gated_commands_and_respects_precedence() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn auto_format_reads_the_xliff_version_from_the_file() {
+    let home = temp_workspace("xliff_auto");
+    let xliff12 = SAMPLE_SDLXLIFF;
+    for (name, content, expected) in [
+        ("old.xlf", xliff12, "format=Xliff12"),
+        ("old.xliff", xliff12, "format=Xliff12"),
+        ("new.xlf", SAMPLE_XLF, "format=Xliff20"),
+    ] {
+        let path = home.join(name);
+        fs::write(&path, content).expect("write sample");
+        let file = path.to_str().expect("path");
+        let out = run_cli(&home, None, &["inspect", file, "--format", "auto"], None);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && stdout.contains(expected) && stdout.contains("segments=1"),
+            "{name}: {stdout}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let _ = fs::remove_dir_all(home);
+}

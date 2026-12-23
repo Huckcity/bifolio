@@ -577,6 +577,12 @@ All authenticated requests carry `Authorization: Bearer bfl_tok_v1.<payload>.<si
 | Permanently delete projects | No | No | No | Yes |
 | Apply commercial licences and manage billing | No | No | No | Yes |
 
+### Seats
+
+Each active member takes one seat. Adding or reactivating a member needs a free seat, and is refused with `402` when there is none.
+
+If a plan change leaves more active members than seats, nobody is deactivated. Admins keep their seats first, then the longest-standing members. The others get `402` when they sign in or make a request, until an admin deactivates someone else or the plan has enough seats again.
+
 ### REST API Endpoints (`crates/bifolio-server/src/routes/mod.rs`)
 
 | Method & Path | Auth / Role | Purpose |
@@ -597,7 +603,7 @@ All authenticated requests carry `Authorization: Bearer bfl_tok_v1.<payload>.<si
 | `GET / DELETE /api/v1/projects/{id}/documents/{doc_id}` | Auth / Manager+ | Inspect or delete a document |
 | `GET /api/v1/projects/{id}/documents/{doc_id}/export` | Authenticated | Reconstruct and download document in its native format or XLIFF 2.1 |
 | `GET /api/v1/projects/{id}/documents/{doc_id}/segments` | Authenticated | List paginated segments for a document |
-| `GET / PATCH /api/v1/projects/{id}/segments/{seg_id}` | Authenticated (Reviewer+ for lock/approval) | Read or update segment target, state, approval, or lock (broadcasts WS event) |
+| `GET / PATCH /api/v1/projects/{id}/segments/{seg_id}` | Authenticated (Reviewer+ for lock/approval) | Read or update segment target, state, approval, or lock (broadcasts WS event). The response lists comments added in Bifolio under `comments`, and Trados or memoQ comments from the imported file under `imported_notes` |
 | `GET /api/v1/projects/{id}/segments/{seg_id}/revisions` | Authenticated | List segment edit revision history |
 | `POST /api/v1/projects/{id}/segments/{seg_id}/comments` | Authenticated | Add a comment to a segment |
 | `GET /api/v1/projects/{id}/segments/{seg_id}/icu` | Authenticated | Inspect ICU MessageFormat AST and placeholders for a segment |

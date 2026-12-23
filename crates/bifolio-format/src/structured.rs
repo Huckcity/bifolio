@@ -144,6 +144,10 @@ fn insert_nested(map: &mut serde_json::Map<String, serde_json::Value>, path: &[&
     }
 }
 
+/// Longest dotted key expanded into nested objects. JSON readers commonly refuse anything
+/// nested deeper than about 128, so a longer key is written flat.
+const MAX_KEY_PARTS: usize = 64;
+
 /// Emit JSON Flat, JSON Nested, i18next JSON, or Flutter ARB.
 pub fn emit_json_family(doc: &Document, format: SourceFormat) -> Result<String> {
     let mut root = serde_json::Map::new();
@@ -171,7 +175,7 @@ pub fn emit_json_family(doc: &Document, format: SourceFormat) -> Result<String> 
         for unit in &file.units {
             let key = unit.key.clone().unwrap_or_else(|| unit.id.clone());
             let val = unit_preferred_text(unit);
-            if nest && key.contains('.') {
+            if nest && (2..=MAX_KEY_PARTS).contains(&key.split('.').count()) {
                 let parts: Vec<&str> = key.split('.').collect();
                 insert_nested(&mut root, &parts, val);
             } else {

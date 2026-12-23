@@ -89,7 +89,7 @@ In Rust tooling, `bifolio_sync::migrate::{parse_mqxliff, emit_mqxliff}` performs
   - `mq:status` (e.g., `NotStarted`, `PartiallyEdited`, `ManuallyConfirmed`, `Reviewer1Confirmed`, `Reviewer2Confirmed`, `Locked`) mapped to `SegmentState` and `sub_state` (`mq:<status>`)
   - `mq:percent` match scores and `mq:locked` segment locks
   - `mq:maxlengthchars` mapped directly to `TranslationUnit.max_length` so LQA rule `LQA-LEN-001` enforces memoQ character limits automatically
-  - `<mq:comments>` comment bodies, creation timestamps (`mq:comment_created`), and severities (`mq:comment_severity`)
+  - `<mq:comments>` comments with their author, time, category, scope and origin. Comments deleted in memoQ are left out, and so are the older versions memoQ keeps in `<mq:minorversions>`
   - Inline tags and unit-level `mq:*` attributes
 - **Caveats:**
   - Unpack `.mqxlz` archives (`unzip file.mqxlz`) before passing the inner `.mqxliff` file to the CLI.

@@ -167,6 +167,10 @@ fn err(format: SourceFormat, msg: impl Into<String>) -> BifolioError {
     }
 }
 
+/// Deepest element nesting accepted. Validation and extraction recurse over the tree, so an
+/// unbounded depth would let one file overflow the stack and abort the process.
+const MAX_ELEMENT_DEPTH: usize = 128;
+
 /// Parse raw XML text into a namespace-resolved `XmlElem` tree.
 fn parse_xml_dom(text: &str, format: SourceFormat) -> Result<XmlElem> {
     let body = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -249,6 +253,12 @@ fn parse_xml_dom(text: &str, format: SourceFormat) -> Result<XmlElem> {
     loop {
         match reader.read_event() {
             Ok(Event::Start(ref e)) => {
+                if elem_stack.len() >= MAX_ELEMENT_DEPTH {
+                    return Err(err(
+                        format,
+                        format!("elements are nested too deeply (limit {MAX_ELEMENT_DEPTH})"),
+                    ));
+                }
                 let elem = build_elem(e, &mut ns_stack)?;
                 elem_stack.push(elem);
             }

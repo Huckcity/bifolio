@@ -12,13 +12,15 @@ use bifolio_core::{
     Document, Glossary, LicenceTier, LocaleId, MatchOrigin, RichText, SegmentState, SourceFormat,
     TmUnit,
 };
+use bifolio_tm::SqliteTmStore;
 use chrono::Utc;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::Role;
 use crate::error::{ApiError, ApiResult};
+use crate::tm_cache::TmCache;
 
 /// Tenant / organization record with subscription tier and seat quota.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -328,14 +330,22 @@ pub struct NewAuditLogInput<'a> {
 #[derive(Debug, Clone)]
 pub struct Database {
     conn: Arc<Mutex<Connection>>,
+    /// Path of the database file, or `None` for an in-memory database.
+    path: Option<Arc<Path>>,
+    /// Loaded translation memories, kept current by every TM write below.
+    tm_cache: TmCache,
 }
 
 impl Database {
     /// Open or create a persistent SQLite WAL database at `path`.
     pub fn open(path: impl AsRef<Path>) -> ApiResult<Self> {
+        let path = path.as_ref();
         let conn = Connection::open(path)?;
+        let is_file = !path.as_os_str().is_empty() && path != Path::new(":memory:");
         let db = Self {
             conn: Arc::new(Mutex::new(conn)),
+            path: is_file.then(|| Arc::from(path)),
+            tm_cache: TmCache::default(),
         };
         db.init_schema()?;
         Ok(db)
@@ -346,6 +356,8 @@ impl Database {
         let conn = Connection::open_in_memory()?;
         let db = Self {
             conn: Arc::new(Mutex::new(conn)),
+            path: None,
+            tm_cache: TmCache::default(),
         };
         db.init_schema()?;
         Ok(db)
@@ -793,7 +805,25 @@ impl Database {
         Ok(count.max(0) as u32)
     }
 
-    /// Add a new member inside `tenant_id`.
+    /// True if an active member holds one of the seats the tenant pays for.
+    ///
+    /// A plan downgrade can leave more active members than seats. Nobody is deactivated:
+    /// seats go to admins first, then to the longest-standing members, and the rest are
+    /// refused until a seat is freed or the plan is upgraded again.
+    pub fn member_has_seat(&self, tenant_id: &str, user_id: &str) -> ApiResult<bool> {
+        let conn = self.lock()?;
+        let seat_limit = seat_limit(&conn, tenant_id)?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT id FROM users WHERE tenant_id = ?1 AND active = 1
+             ORDER BY (role = 'admin') DESC, created_at ASC, id ASC LIMIT ?2",
+        )?;
+        let mut seated = stmt.query_map(params![tenant_id, seat_limit], |row| {
+            row.get::<_, String>(0)
+        })?;
+        Ok(seated.any(|id| id.is_ok_and(|id| id == user_id)))
+    }
+
+    /// Add a new member inside `tenant_id`, refusing when every seat is taken.
     pub fn create_member(
         &self,
         tenant_id: &str,
@@ -805,6 +835,7 @@ impl Database {
         let now = Utc::now().to_rfc3339();
         let user_id = Uuid::new_v4().to_string();
         let conn = self.lock()?;
+        ensure_free_seat(&conn, tenant_id)?;
         conn.execute(
             "INSERT INTO users (id, tenant_id, email, display_name, password_hash, role, active, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8)",
@@ -862,6 +893,9 @@ impl Database {
         let new_active = active.unwrap_or(existing.active);
         let now = Utc::now().to_rfc3339();
         let conn = self.lock()?;
+        if new_active && !existing.active {
+            ensure_free_seat(&conn, tenant_id)?;
+        }
         conn.execute(
             "UPDATE users SET role = ?1, active = ?2, updated_at = ?3
              WHERE tenant_id = ?4 AND id = ?5",
@@ -1034,6 +1068,7 @@ impl Database {
             "DELETE FROM projects WHERE tenant_id = ?1 AND id = ?2",
             params![tenant_id, project_id],
         )?;
+        self.tm_cache.forget_project(tenant_id, project_id);
         Ok(affected > 0)
     }
 
@@ -1766,6 +1801,23 @@ impl Database {
                 now
             ],
         )?;
+        // Read the row back under the same lock: an update keeps the entry's original
+        // project and locales, and cached memories must see writes in commit order.
+        let stored = conn
+            .query_row(
+                "SELECT id, tenant_id, project_id, source_locale, target_locale,
+                        source_json, source_plain, target_json, target_plain,
+                        prev_context, next_context, key_context, origin, domain,
+                        usage_count, created_by, created_at, updated_at
+                 FROM tm_entries WHERE tenant_id = ?1 AND id = ?2",
+                params![input.tenant_id, id],
+                row_to_tm_entry,
+            )
+            .optional()?;
+        if let Some(unit) = stored.and_then(tm_entry_to_unit) {
+            self.tm_cache.record_upsert(input.tenant_id, unit);
+        }
+        drop(conn);
 
         Ok(TmEntryRecord {
             id,
@@ -1838,8 +1890,21 @@ impl Database {
         tenant_id: &str,
         project_id: Option<&str>,
     ) -> ApiResult<Vec<TmUnit>> {
-        let conn = self.lock()?;
-        let mut units = Vec::new();
+        // Read through a separate connection where there is a file to open: a large memory
+        // takes long enough to load that holding the shared lock would stall every request.
+        let own_conn;
+        let shared_conn;
+        let conn: &Connection = if let Some(path) = &self.path {
+            own_conn = Connection::open_with_flags(
+                path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )?;
+            own_conn.busy_timeout(std::time::Duration::from_secs(5))?;
+            &own_conn
+        } else {
+            shared_conn = self.lock()?;
+            &shared_conn
+        };
 
         let entries: Vec<TmEntryRecord> = if let Some(pid) = project_id {
             let mut stmt = conn.prepare(
@@ -1865,34 +1930,25 @@ impl Database {
             rows.collect::<std::result::Result<Vec<_>, _>>()?
         };
 
-        for entry in entries {
-            let Ok(source_locale) = LocaleId::parse(&entry.source_locale) else {
-                continue;
-            };
-            let Ok(target_locale) = LocaleId::parse(&entry.target_locale) else {
-                continue;
-            };
-            units.push(TmUnit {
-                id: entry.id,
-                source_locale,
-                target_locale,
-                source: entry.source,
-                target: entry.target,
-                prev_context: entry.prev_context,
-                next_context: entry.next_context,
-                key_context: entry.key_context,
-                origin: entry.origin,
-                domain: entry.domain,
-                project: entry.project_id,
-                created_by: Some(entry.created_by),
-                created_at: Some(entry.created_at),
-                updated_by: None,
-                updated_at: Some(entry.updated_at),
-                usage_count: entry.usage_count,
-                metadata: BTreeMap::new(),
-            });
-        }
-        Ok(units)
+        Ok(entries.into_iter().filter_map(tm_entry_to_unit).collect())
+    }
+
+    /// Run `f` against the loaded memory of `project_id`, including tenant-wide entries.
+    ///
+    /// The memory is loaded on first use and then kept current by the TM writes above.
+    /// Loading and searching are CPU-bound, so call this from a blocking thread.
+    pub fn with_project_tm<T>(
+        &self,
+        tenant_id: &str,
+        project_id: &str,
+        f: impl FnOnce(&SqliteTmStore) -> ApiResult<T>,
+    ) -> ApiResult<T> {
+        self.tm_cache.with_store(
+            tenant_id,
+            project_id,
+            || self.load_tm_units_for_tenant(tenant_id, Some(project_id)),
+            f,
+        )
     }
 
     /// Delete a TM entry strictly scoped to `tenant_id`.
@@ -1902,6 +1958,7 @@ impl Database {
             "DELETE FROM tm_entries WHERE tenant_id = ?1 AND id = ?2",
             params![tenant_id, entry_id],
         )?;
+        self.tm_cache.record_delete(tenant_id, entry_id);
         Ok(affected > 0)
     }
 
@@ -2417,4 +2474,52 @@ fn row_to_lqa_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<LqaRunRecord> {
         triggered_by: row.get(10)?,
         created_at: row.get(11)?,
     })
+}
+
+fn tm_entry_to_unit(entry: TmEntryRecord) -> Option<TmUnit> {
+    Some(TmUnit {
+        id: entry.id,
+        source_locale: LocaleId::parse(&entry.source_locale).ok()?,
+        target_locale: LocaleId::parse(&entry.target_locale).ok()?,
+        source: entry.source,
+        target: entry.target,
+        prev_context: entry.prev_context,
+        next_context: entry.next_context,
+        key_context: entry.key_context,
+        origin: entry.origin,
+        domain: entry.domain,
+        project: entry.project_id,
+        created_by: Some(entry.created_by),
+        created_at: Some(entry.created_at),
+        updated_by: None,
+        updated_at: Some(entry.updated_at),
+        usage_count: entry.usage_count,
+        metadata: BTreeMap::new(),
+    })
+}
+
+fn seat_limit(conn: &Connection, tenant_id: &str) -> ApiResult<i64> {
+    conn.query_row(
+        "SELECT seat_limit FROM tenants WHERE id = ?1",
+        params![tenant_id],
+        |row| row.get(0),
+    )
+    .optional()?
+    .ok_or_else(|| ApiError::NotFound("tenant not found".to_string()))
+}
+
+/// Refuse when every seat is taken. Call it under the same lock as the write it guards.
+fn ensure_free_seat(conn: &Connection, tenant_id: &str) -> ApiResult<()> {
+    let seat_limit = seat_limit(conn, tenant_id)?;
+    let active: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM users WHERE tenant_id = ?1 AND active = 1",
+        params![tenant_id],
+        |row| row.get(0),
+    )?;
+    if active >= seat_limit {
+        return Err(ApiError::QuotaExceeded(format!(
+            "seat quota reached ({active}/{seat_limit}); deactivate a member or upgrade the plan"
+        )));
+    }
+    Ok(())
 }

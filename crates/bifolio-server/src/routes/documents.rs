@@ -7,8 +7,9 @@ use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use bifolio_core::{
-    Document, FormatCodec, IcuEngine, IcuNode, LocaleId, MatchOrigin, Placeholder, PluralCategory,
-    PseudoConfig, PseudoResult, RichText, Segment, SegmentState, Segmenter, SourceFormat,
+    Document, FormatCodec, IcuEngine, IcuNode, LocaleId, MatchOrigin, Note, Placeholder,
+    PluralCategory, PseudoConfig, PseudoResult, RichText, Segment, SegmentState, Segmenter,
+    SourceFormat,
 };
 use bifolio_format::MultiFormatCodec;
 use bifolio_icu::DefaultIcuEngine;
@@ -101,6 +102,8 @@ pub struct SegmentDetailResponse {
     pub segment: SegmentRecord,
     pub revisions: Vec<SegmentRevisionRecord>,
     pub comments: Vec<SegmentCommentRecord>,
+    /// Comments that came with the imported file, such as Trados or memoQ reviewer comments.
+    pub imported_notes: Vec<Note>,
 }
 
 /// Request body for `POST /api/v1/projects/{id}/segments/{seg_id}/comments`.
@@ -173,7 +176,7 @@ pub async fn import_document(
         .filter(|s| !s.is_empty())
         .unwrap_or(name);
 
-    let format = resolve_source_format(&req.format, original_path)?;
+    let format = resolve_source_format(&req.format, original_path, Some(&req.content))?;
     let codec = MultiFormatCodec;
     let mut doc = codec.parse(req.content.as_bytes(), format)?;
 
@@ -332,7 +335,7 @@ pub async fn export_document(
 
     let target_format = match query.format.as_deref() {
         Some(f) if !f.trim().is_empty() && !f.eq_ignore_ascii_case("auto") => {
-            resolve_source_format(f, &meta.original_path)?
+            resolve_source_format(f, &meta.original_path, None)?
         }
         _ => meta.source_format,
     };
@@ -404,10 +407,25 @@ pub async fn get_segment(
         .ok_or_else(|| ApiError::NotFound("segment not found".to_string()))?;
     let revisions = state.db.list_segment_revisions(&auth.tenant_id, &seg_id)?;
     let comments = state.db.list_segment_comments(&auth.tenant_id, &seg_id)?;
+    let imported_notes = state
+        .db
+        .get_document_with_ir(&auth.tenant_id, &project_id, &segment.document_id)?
+        .and_then(|stored| serde_json::from_str::<Document>(&stored.document_ir_json).ok())
+        .and_then(|doc| {
+            doc.all_segments()
+                .find(|(file, unit, seg)| {
+                    file.id == segment.file_id
+                        && unit.id == segment.unit_id
+                        && seg.id == segment.segment_key
+                })
+                .map(|(_, _, seg)| seg.notes.clone())
+        })
+        .unwrap_or_default();
     Ok(Json(SegmentDetailResponse {
         segment,
         revisions,
         comments,
+        imported_notes,
     }))
 }
 
@@ -687,10 +705,19 @@ pub async fn inspect_segment_icu(
 // Format & SRX helpers
 // ---------------------------------------------------------------------------
 
-pub(crate) fn resolve_source_format(format_hint: &str, filename: &str) -> ApiResult<SourceFormat> {
+/// Resolve a format name, or for "auto" the filename and, where there is one, the content.
+pub(crate) fn resolve_source_format(
+    format_hint: &str,
+    filename: &str,
+    content: Option<&str>,
+) -> ApiResult<SourceFormat> {
     let lower = format_hint.trim().to_ascii_lowercase();
     let parsed = match lower.as_str() {
-        "" | "auto" => SourceFormat::from_path_hint(filename).ok_or_else(|| {
+        "" | "auto" => match content {
+            Some(content) => SourceFormat::detect(filename, content.as_bytes()),
+            None => SourceFormat::from_path_hint(filename),
+        }
+        .ok_or_else(|| {
             ApiError::BadRequest(format!(
                 "unable to infer format from filename '{filename}'; pass an explicit format"
             ))

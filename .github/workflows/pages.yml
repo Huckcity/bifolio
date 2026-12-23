@@ -7,6 +7,7 @@ on:
       - "crates/bifolio-core/**"
       - "crates/bifolio-format/**"
       - "crates/bifolio-srx/**"
+      - "crates/bifolio-sync/**"
       - "crates/bifolio-icu/**"
       - "crates/bifolio-lqa/**"
       - "crates/bifolio-wasm/**"

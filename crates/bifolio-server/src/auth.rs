@@ -13,6 +13,7 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::db::UserRecord;
 use crate::error::{ApiError, ApiResult};
 
 /// Prefix for Bifolio TMS HMAC-SHA256 signed session tokens.
@@ -403,6 +404,7 @@ pub fn authenticate_token(state: &AppState, raw_token: &str) -> ApiResult<AuthCo
     if !user.active {
         return Err(ApiError::Unauthorized("account is deactivated".to_string()));
     }
+    require_seat(state, &user)?;
 
     Ok(AuthContext {
         user_id: user.id,
@@ -412,6 +414,18 @@ pub fn authenticate_token(state: &AppState, raw_token: &str) -> ApiResult<AuthCo
         token_jti: claims.jti,
         token_exp: claims.exp,
     })
+}
+
+/// Refuse an active member whose organisation has more active members than paid seats.
+pub fn require_seat(state: &AppState, user: &UserRecord) -> ApiResult<()> {
+    if state.db.member_has_seat(&user.tenant_id, &user.id)? {
+        return Ok(());
+    }
+    Err(ApiError::QuotaExceeded(
+        "your organisation has more active members than seats; \
+         ask an admin to free a seat or upgrade the plan"
+            .to_string(),
+    ))
 }
 
 /// Extract bearer token string from `Authorization: Bearer <token>`.

@@ -83,6 +83,21 @@ export const PLAN_CATALOG: Record<PaidTier, PlanSpec> = {
   },
 };
 
+interface EmailAddress {
+  email: string;
+  name: string;
+}
+
+export interface EmailSender {
+  send(message: {
+    to: string;
+    from: string | EmailAddress;
+    replyTo?: string;
+    subject: string;
+    text: string;
+  }): Promise<{ messageId: string }>;
+}
+
 export interface WorkerEnv {
   STRIPE_KEY?: string;
   /** Alias for STRIPE_KEY (supported for operational parity). */
@@ -104,7 +119,10 @@ export interface WorkerEnv {
   PUBLIC_BASE_URL?: string;
   ALLOWED_ORIGIN?: string;
   BILLING_PORTAL_URL?: string;
-  RESEND_EMAIL_WEBHOOK?: string;
+  /** Cloudflare Email Sending binding that sends lost keys. */
+  EMAIL?: EmailSender;
+  EMAIL_FROM?: string;
+  EMAIL_REPLY_TO?: string;
   LICENCE_STORE?: KvLike;
   /** Workers rate-limiting binding applied per client address to the licence routes. */
   LICENCE_RATE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -1097,6 +1115,33 @@ async function handleStatusRoute(url: URL, env: WorkerEnv): Promise<Response> {
   });
 }
 
+const MAX_RESENDS_PER_HOUR = 3;
+
+function isoSeconds(ms: number): string {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+async function sendKeysEmail(env: WorkerEnv, to: string, records: LicenceRecord[]): Promise<void> {
+  const many = records.length > 1;
+  const keys = records.map((r) => {
+    const tier = r.tier.charAt(0).toUpperCase() + r.tier.slice(1);
+    return `Bifolio ${tier}, licence ${r.licence_id}, valid until ${r.claims.expires_at.slice(0, 10)}\n\n${r.licence_key}`;
+  });
+  const [, name, address] = /^(.*)<(.+)>$/.exec(env.EMAIL_FROM ?? "") ?? [];
+  await env.EMAIL!.send({
+    to,
+    from: address ? { name: name!.trim(), email: address } : env.EMAIL_FROM!,
+    ...(env.EMAIL_REPLY_TO ? { replyTo: env.EMAIL_REPLY_TO } : {}),
+    subject: many ? "Your Bifolio licence keys" : "Your Bifolio licence key",
+    text: [
+      `Someone, probably you, asked for the Bifolio licence ${many ? "keys" : "key"} bought with this address.`,
+      ...keys,
+      "To use a key on the command line, set BIFOLIO_LICENCE_KEY to it. In the desktop app, paste it into the licence settings.",
+      "If you did not ask for this, you can ignore it. Nobody else was sent your key.",
+    ].join("\n\n"),
+  });
+}
+
 async function handleResendRoute(request: Request, env: WorkerEnv): Promise<Response> {
   let body: { email?: string };
   try {
@@ -1111,7 +1156,8 @@ async function handleResendRoute(request: Request, env: WorkerEnv): Promise<Resp
   }
 
   const live = isLiveStripeKey(resolveStripeKey(env));
-  if (live && !env.RESEND_EMAIL_WEBHOOK?.trim()) {
+  const canEmail = Boolean(env.EMAIL && env.EMAIL_FROM);
+  if (live && !canEmail) {
     throw new HttpError(
       503,
       "Key resend by email is not available. Write to support@bifolio.io from your billing address.",
@@ -1138,33 +1184,28 @@ async function handleResendRoute(request: Request, env: WorkerEnv): Promise<Resp
     });
   }
 
-  let deliveryMode: "webhook" | "dev_memory" = "dev_memory";
-  if (env.RESEND_EMAIL_WEBHOOK && env.RESEND_EMAIL_WEBHOOK.trim()) {
-    const fetchImpl = env.__fetch ?? fetch;
-    const res = await fetchImpl(env.RESEND_EMAIL_WEBHOOK.trim(), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        to: email,
-        subject: "Your Bifolio offline licence key",
-        licences: activeRecords.map((r) => ({
-          licence_id: r.licence_id,
-          tier: r.tier,
-          expires_at: r.claims.expires_at,
-          licence_key: r.licence_key,
-        })),
-      }),
-    });
-    if (!res.ok) {
-      throw new HttpError(502, `Email resend bridge returned HTTP ${res.status}`);
+  if (canEmail) {
+    // Anyone can type a customer's address here, so cap what reaches one inbox.
+    const hourAgo = isoSeconds(Date.now() - 60 * 60 * 1000);
+    if (live && (await repo.countResends(email, hourAgo)) >= MAX_RESENDS_PER_HOUR) {
+      return jsonResponse(liveAnswer);
     }
-    deliveryMode = "webhook";
+    try {
+      await sendKeysEmail(env, email, activeRecords);
+    } catch (err) {
+      console.error("licence resend failed", err);
+      throw new HttpError(
+        502,
+        "The email could not be sent. Try again, or write to support@bifolio.io from your billing address.",
+      );
+    }
   }
 
+  const deliveryMode = canEmail ? "email" : "dev_memory";
   await repo.recordResend({
     email,
     licence_ids: activeRecords.map((r) => r.licence_id),
-    dispatched_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    dispatched_at: isoSeconds(Date.now()),
     delivery_mode: deliveryMode,
   });
 

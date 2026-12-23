@@ -13,5 +13,8 @@ bifolio-core = { workspace = true }
 bifolio-icu = { workspace = true }
 regex = { workspace = true }
 
+[dev-dependencies]
+bifolio-format = { workspace = true }
+
 [lints]
 workspace = true

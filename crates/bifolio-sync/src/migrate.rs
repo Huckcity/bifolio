@@ -151,8 +151,14 @@ pub fn parse_sdlxliff(input: &[u8]) -> Result<Document> {
                         });
                     }
                     "trans-unit" => {
-                        let unit = parse_sdl_trans_unit(&mut reader, e, &cmt_defs)?;
+                        let mut unit = parse_sdl_trans_unit(&mut reader, e, &cmt_defs)?;
                         if let Some(ref mut f) = cur_file {
+                            if unit.id.is_empty() {
+                                unit.id = format!("u{}", f.units.len() + 1);
+                                for seg in &mut unit.segments {
+                                    seg.unit_id = Some(unit.id.clone());
+                                }
+                            }
                             f.units.push(unit);
                         }
                     }
@@ -218,7 +224,8 @@ fn collect_sdl_comments(input: &[u8]) -> Result<BTreeMap<String, Vec<SdlCommentD
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
                 let lname = local_name_str(e.name().as_ref());
-                if lname == "cmt" {
+                // Trados writes `<cmt-def>`; Bifolio 0.3.0 and earlier wrote `<cmt>`.
+                if lname == "cmt-def" || lname == "cmt" {
                     for attr in e.attributes().flatten() {
                         if local_name_str(attr.key.as_ref()) == "id" {
                             cur_cmt_id = Some(decode_attr(&attr)?);
@@ -264,7 +271,7 @@ fn collect_sdl_comments(input: &[u8]) -> Result<BTreeMap<String, Vec<SdlCommentD
                     if let (Some(cid), Some(c)) = (cur_cmt_id.as_ref(), cur_comment.take()) {
                         out.entry(cid.clone()).or_default().push(c);
                     }
-                } else if lname == "cmt" {
+                } else if lname == "cmt-def" || lname == "cmt" {
                     cur_cmt_id = None;
                 }
             }
@@ -308,8 +315,10 @@ fn parse_sdl_trans_unit(
         }
     }
 
-    let mut plain_source: Option<RichText> = None;
-    let mut plain_target: Option<RichText> = None;
+    let mut plain_source: Option<(RichText, Vec<String>)> = None;
+    let mut plain_target: Option<(RichText, Vec<String>)> = None;
+    let mut unit_comment_ids: Vec<String> = Vec::new();
+    let mut xliff_state = Xliff12State::from_unit_attrs(start_elem)?;
     let mut seg_sources: Vec<(String, RichText, Vec<String>)> = Vec::new();
     let mut seg_targets: BTreeMap<String, (RichText, Vec<String>)> = BTreeMap::new();
     let mut seg_defs: BTreeMap<String, SdlSegDef> = BTreeMap::new();
@@ -323,20 +332,20 @@ fn parse_sdl_trans_unit(
                 let lname = local_name_str(e.name().as_ref());
                 match lname.as_str() {
                     "source" => {
-                        let (rt, _) = parse_xliff_richtext(reader, "source")?;
-                        plain_source = Some(rt);
+                        plain_source = Some(parse_xliff_richtext(reader, "source")?);
                     }
                     "seg-source" => {
                         seg_sources = parse_sdl_segmented_container(reader, "seg-source")?;
                     }
                     "target" => {
-                        let (segs, fallback) = parse_sdl_target_container(reader)?;
-                        if !segs.is_empty() {
-                            for (mid, rt, cids) in segs {
+                        xliff_state.read_target_attrs(e)?;
+                        if seg_sources.is_empty() {
+                            plain_target = Some(parse_xliff_richtext(reader, "target")?);
+                        } else {
+                            for (mid, rt, cids) in parse_sdl_segmented_container(reader, "target")?
+                            {
                                 seg_targets.insert(mid, (rt, cids));
                             }
-                        } else {
-                            plain_target = Some(fallback);
                         }
                     }
                     "seg-defs" => {
@@ -351,16 +360,30 @@ fn parse_sdl_trans_unit(
                         let note = parse_xliff_note(reader, e)?;
                         unit_notes.push(note);
                     }
-                    _ => {}
+                    _ if in_seg_defs => {}
+                    // Anything else may hold a `<source>` or `<target>` of its own, as
+                    // `<alt-trans>` does.
+                    _ => skip_element(reader, e)?,
                 }
             }
             Ok(Event::Empty(ref e)) => {
                 let lname = local_name_str(e.name().as_ref());
-                if lname == "seg"
-                    && in_seg_defs
-                    && let Some((mid, def)) = parse_sdl_seg_def(e)?
-                {
-                    seg_defs.insert(mid, def);
+                match lname.as_str() {
+                    "source" => plain_source = Some((RichText::empty(), Vec::new())),
+                    "seg" if in_seg_defs => {
+                        if let Some((mid, def)) = parse_sdl_seg_def(e)? {
+                            seg_defs.insert(mid, def);
+                        }
+                    }
+                    // A comment on the whole unit rather than on part of its text.
+                    "cmt" => {
+                        for attr in e.attributes().flatten() {
+                            if local_name_str(attr.key.as_ref()) == "id" {
+                                unit_comment_ids.push(decode_attr(&attr)?);
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             Ok(Event::End(ref e)) => {
@@ -394,20 +417,35 @@ fn parse_sdl_trans_unit(
             };
             let def = seg_defs.get(&mid);
             let mut seg = build_sdl_segment(&unit_id, &mid, src_rt, trg_rt, def);
+            if def.is_none() {
+                xliff_state.apply(&mut seg);
+            }
             attach_sdl_comments(&mut seg, &src_cids, NoteTarget::Source, cmt_defs);
             attach_sdl_comments(&mut seg, &trg_cids, NoteTarget::Target, cmt_defs);
             segments.push(seg);
         }
-    } else if let Some(src_rt) = plain_source {
+    } else if let Some((src_rt, src_cids)) = plain_source {
         let def = seg_defs.values().next();
         let seg_id = seg_defs
             .keys()
             .next()
             .cloned()
             .unwrap_or_else(|| "1".to_string());
-        let trg_rt = plain_target.filter(|t| !t.is_empty());
-        let seg = build_sdl_segment(&unit_id, &seg_id, src_rt, trg_rt, def);
+        let (trg_rt, trg_cids) = plain_target.unwrap_or_default();
+        let trg_rt = Some(trg_rt).filter(|t| !t.is_empty());
+        if def.is_none() {
+            unit_meta.insert(SDL_UNSEGMENTED.to_string(), "true".to_string());
+        }
+        let mut seg = build_sdl_segment(&unit_id, &seg_id, src_rt, trg_rt, def);
+        if def.is_none() {
+            xliff_state.apply(&mut seg);
+        }
+        attach_sdl_comments(&mut seg, &src_cids, NoteTarget::Source, cmt_defs);
+        attach_sdl_comments(&mut seg, &trg_cids, NoteTarget::Target, cmt_defs);
         segments.push(seg);
+    }
+    if let Some(first) = segments.first_mut() {
+        attach_sdl_comments(first, &unit_comment_ids, NoteTarget::Unit, cmt_defs);
     }
 
     Ok(TranslationUnit {
@@ -422,6 +460,65 @@ fn parse_sdl_trans_unit(
         translate,
         metadata: unit_meta,
     })
+}
+
+/// Unit metadata flag for a Trados unit with no `<seg-source>`, such as untranslatable structure.
+const SDL_UNSEGMENTED: &str = "sdl:unsegmented";
+
+/// Plain XLIFF 1.2 status, for units without Trados or memoQ status of their own.
+#[derive(Default)]
+struct Xliff12State {
+    approved: bool,
+    target_state: Option<String>,
+}
+
+impl Xliff12State {
+    fn from_unit_attrs(e: &BytesStart<'_>) -> Result<Self> {
+        let mut out = Self::default();
+        for attr in e.attributes().flatten() {
+            if attr.key.as_ref() == b"approved" {
+                out.approved = decode_attr(&attr)? == "yes";
+            }
+        }
+        Ok(out)
+    }
+
+    fn read_target_attrs(&mut self, e: &BytesStart<'_>) -> Result<()> {
+        for attr in e.attributes().flatten() {
+            if attr.key.as_ref() == b"state" {
+                self.target_state = Some(decode_attr(&attr)?);
+            }
+        }
+        Ok(())
+    }
+
+    fn apply(&self, seg: &mut Segment) {
+        let from_target = self.target_state.as_deref().and_then(|state| match state {
+            "new" | "needs-translation" | "needs-l10n" => Some(SegmentState::NeedsTranslation),
+            "translated" => Some(SegmentState::Translated),
+            "needs-review-translation" | "needs-review-l10n" | "needs-review-adaptation" => {
+                Some(SegmentState::NeedsReview)
+            }
+            "final" => Some(SegmentState::Final),
+            "signed-off" => Some(SegmentState::SignedOff),
+            _ => None,
+        });
+        if let Some(state) = from_target {
+            seg.state = state;
+        } else if self.approved {
+            seg.state = SegmentState::Reviewed;
+        }
+        seg.approved = self.approved;
+    }
+}
+
+/// Read past an element and everything inside it.
+fn skip_element(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<()> {
+    let end = start.to_end().into_owned();
+    reader
+        .read_to_end_into(end.name(), &mut Vec::new())
+        .map(|_| ())
+        .map_err(|e| xliff_parse_err(e.to_string()))
 }
 
 fn parse_sdl_seg_def(e: &BytesStart<'_>) -> Result<Option<(String, SdlSegDef)>> {
@@ -470,44 +567,14 @@ fn build_sdl_segment(
         match_score = d.percent;
         if let Some(ref conf) = d.conf {
             sub_state = Some(format!("sdl:{conf}"));
-            match conf.as_str() {
-                "Draft" => {
-                    state = SegmentState::NeedsTranslation;
-                }
-                "Translated" => {
-                    state = SegmentState::Translated;
-                }
-                "RejectedTranslation" | "RejectedSignOff" => {
-                    state = SegmentState::NeedsReview;
-                    approved = false;
-                }
-                "ApprovedTranslation" => {
-                    state = SegmentState::Reviewed;
-                    approved = true;
-                }
-                "ApprovedSignOff" => {
-                    state = SegmentState::SignedOff;
-                    approved = true;
-                }
-                "Unspecified" => {
-                    state = if target.is_some() {
-                        SegmentState::NeedsTranslation
-                    } else {
-                        SegmentState::Initial
-                    };
-                }
-                _ => {}
+            if let Some(mapped) = sdl_conf_to_state(conf, target.is_some()) {
+                state = mapped;
             }
+            approved = matches!(conf.as_str(), "ApprovedTranslation" | "ApprovedSignOff");
         }
         if let Some(ref orig) = d.origin {
             metadata.insert("sdl:origin".to_string(), orig.clone());
-            match_origin = Some(match orig.to_ascii_lowercase().as_str() {
-                "tm" => MatchOrigin::Tm,
-                "mt" | "nmt" | "amt" => MatchOrigin::MachineTranslation,
-                "interactive" => MatchOrigin::Human,
-                "document-match" | "auto-propagated" | "exact-match" => MatchOrigin::ContextTm,
-                _ => MatchOrigin::Migrated,
-            });
+            match_origin = Some(sdl_origin_to_match_origin(orig));
         }
         if let Some(ref sys) = d.origin_system {
             metadata.insert("sdl:origin-system".to_string(), sys.clone());
@@ -536,6 +603,38 @@ fn build_sdl_segment(
     }
 }
 
+fn sdl_conf_to_state(conf: &str, has_target: bool) -> Option<SegmentState> {
+    Some(match conf {
+        "Draft" => SegmentState::NeedsTranslation,
+        "Translated" => SegmentState::Translated,
+        "RejectedTranslation" | "RejectedSignOff" => SegmentState::NeedsReview,
+        "ApprovedTranslation" => SegmentState::Reviewed,
+        "ApprovedSignOff" => SegmentState::SignedOff,
+        "Unspecified" if has_target => SegmentState::NeedsTranslation,
+        "Unspecified" => SegmentState::Initial,
+        _ => return None,
+    })
+}
+
+fn sdl_origin_to_match_origin(origin: &str) -> MatchOrigin {
+    match origin.to_ascii_lowercase().as_str() {
+        "tm" => MatchOrigin::Tm,
+        "mt" | "nmt" | "amt" => MatchOrigin::MachineTranslation,
+        "interactive" => MatchOrigin::Human,
+        "document-match" | "auto-propagated" | "exact-match" => MatchOrigin::ContextTm,
+        _ => MatchOrigin::Migrated,
+    }
+}
+
+/// Metadata key for a detail of the `nth` comment (from 0) in a Trados comment thread.
+fn sdl_comment_key(detail: &str, cid: &str, nth: usize) -> String {
+    if nth == 0 {
+        format!("sdl:cmt_{detail}:{cid}")
+    } else {
+        format!("sdl:cmt_{detail}:{cid}#{}", nth + 1)
+    }
+}
+
 fn attach_sdl_comments(
     seg: &mut Segment,
     cids: &[String],
@@ -543,8 +642,12 @@ fn attach_sdl_comments(
     cmt_defs: &BTreeMap<String, Vec<SdlCommentDef>>,
 ) {
     for cid in cids {
+        // One comment can mark both the source and the target of a segment.
+        if seg.notes.iter().any(|n| n.id.as_ref() == Some(cid)) {
+            continue;
+        }
         if let Some(comments) = cmt_defs.get(cid) {
-            for c in comments {
+            for (nth, c) in comments.iter().enumerate() {
                 let priority =
                     c.severity
                         .as_deref()
@@ -564,11 +667,11 @@ fn attach_sdl_comments(
                 });
                 if let Some(ref date) = c.date {
                     seg.metadata
-                        .insert(format!("sdl:cmt_date:{}", c.id), date.clone());
+                        .insert(sdl_comment_key("date", &c.id, nth), date.clone());
                 }
                 if let Some(ref sev) = c.severity {
                     seg.metadata
-                        .insert(format!("sdl:cmt_severity:{}", c.id), sev.clone());
+                        .insert(sdl_comment_key("severity", &c.id, nth), sev.clone());
                 }
             }
         }
@@ -577,131 +680,57 @@ fn attach_sdl_comments(
 
 type SdlSegmentChunk = (String, RichText, Vec<String>);
 
-/// Parse `<seg-source>` extracting `<mrk mtype="seg" mid="...">` segments.
+/// Parse a segmented `<seg-source>` or `<target>`, extracting its `<mrk mtype="seg">`
+/// segments. They may sit inside `<g>` tags or inside a comment that spans several segments.
 fn parse_sdl_segmented_container(
     reader: &mut Reader<&[u8]>,
     end_tag: &str,
 ) -> Result<Vec<SdlSegmentChunk>> {
-    let mut segs = Vec::new();
+    let mut segs: Vec<SdlSegmentChunk> = Vec::new();
+    // Comment ID, if any, of each `<mrk>` open around the current position.
+    let mut open_mrks: Vec<Option<String>> = Vec::new();
     let mut buf = Vec::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref e)) => {
-                let lname = local_name_str(e.name().as_ref());
-                if lname == "mrk" {
-                    let mut mtype = String::new();
-                    let mut mid = String::new();
-                    for attr in e.attributes().flatten() {
-                        let k = local_name_str(attr.key.as_ref());
-                        let v = decode_attr(&attr)?;
-                        if k == "mtype" {
-                            mtype = v;
-                        } else if k == "mid" {
-                            mid = v;
-                        }
-                    }
-                    if mtype == "seg" && !mid.is_empty() {
-                        let (rt, cids) = parse_xliff_richtext(reader, "mrk")?;
-                        segs.push((mid, rt, cids));
+            Ok(Event::Start(ref e)) if local_name_str(e.name().as_ref()) == "mrk" => {
+                let mut mtype = String::new();
+                let mut mid = String::new();
+                for attr in e.attributes().flatten() {
+                    match local_name_str(attr.key.as_ref()).as_str() {
+                        "mtype" => mtype = decode_attr(&attr)?,
+                        "mid" => mid = decode_attr(&attr)?,
+                        _ => {}
                     }
                 }
+                if mtype == "seg" && !mid.is_empty() {
+                    let mut inline = InlineContent::default();
+                    for cid in open_mrks.iter().flatten() {
+                        inline.push_comment_id(cid.clone());
+                    }
+                    parse_inline_until(reader, "mrk", &mut inline, 0)?;
+                    let (rt, cids) = inline.finish();
+                    segs.push((mid, rt, cids));
+                } else {
+                    open_mrks.push(sdl_comment_id(e)?);
+                }
             }
-            Ok(Event::End(ref e)) if local_name_str(e.name().as_ref()) == end_tag => break,
+            Ok(Event::End(ref e)) => {
+                let lname = local_name_str(e.name().as_ref());
+                if lname == "mrk" {
+                    open_mrks.pop();
+                } else if lname == end_tag {
+                    break;
+                }
+            }
             Ok(Event::Eof) => break,
-            Err(err) => {
-                return Err(BifolioError::FormatParse {
-                    format: "sdlxliff".to_string(),
-                    message: err.to_string(),
-                    line: None,
-                    column: None,
-                });
-            }
+            Err(err) => return Err(xliff_parse_err(err.to_string())),
             _ => {}
         }
         buf.clear();
     }
 
     Ok(segs)
-}
-
-/// Parse `<target>` which may contain `<mrk mtype="seg" mid="...">` OR direct inline content.
-fn parse_sdl_target_container(
-    reader: &mut Reader<&[u8]>,
-) -> Result<(Vec<SdlSegmentChunk>, RichText)> {
-    let mut segs = Vec::new();
-    let mut fallback_parts = Vec::new();
-    let mut buf = Vec::new();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref e)) => {
-                let lname = local_name_str(e.name().as_ref());
-                if lname == "mrk" {
-                    let mut mtype = String::new();
-                    let mut mid = String::new();
-                    for attr in e.attributes().flatten() {
-                        let k = local_name_str(attr.key.as_ref());
-                        let v = decode_attr(&attr)?;
-                        if k == "mtype" {
-                            mtype = v;
-                        } else if k == "mid" {
-                            mid = v;
-                        }
-                    }
-                    if mtype == "seg" && !mid.is_empty() {
-                        let (rt, cids) = parse_xliff_richtext(reader, "mrk")?;
-                        segs.push((mid, rt, cids));
-                    } else {
-                        let (rt, _) = parse_xliff_richtext(reader, "mrk")?;
-                        fallback_parts.extend(rt.parts);
-                    }
-                } else {
-                    handle_inline_start_tag(reader, e, &lname, &mut fallback_parts)?;
-                }
-            }
-            Ok(Event::Empty(ref e)) => {
-                let lname = local_name_str(e.name().as_ref());
-                handle_inline_empty_tag(e, &lname, &mut fallback_parts)?;
-            }
-            Ok(Event::Text(ref t)) => {
-                let s = t.unescape().map_err(|e| BifolioError::FormatParse {
-                    format: "sdlxliff".to_string(),
-                    message: e.to_string(),
-                    line: None,
-                    column: None,
-                })?;
-                if !s.is_empty() {
-                    fallback_parts.push(TextPart::Text(s.into_owned()));
-                }
-            }
-            Ok(Event::CData(ref c)) => {
-                let s = String::from_utf8_lossy(c.as_ref()).into_owned();
-                if !s.is_empty() {
-                    fallback_parts.push(TextPart::Text(s));
-                }
-            }
-            Ok(Event::End(ref e)) if local_name_str(e.name().as_ref()) == "target" => break,
-            Ok(Event::Eof) => break,
-            Err(err) => {
-                return Err(BifolioError::FormatParse {
-                    format: "sdlxliff".to_string(),
-                    message: err.to_string(),
-                    line: None,
-                    column: None,
-                });
-            }
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok((
-        segs,
-        RichText {
-            parts: fallback_parts,
-        },
-    ))
 }
 
 /// Emit a [`Document`] as well-formed, round-trip-safe RWS Trados `.sdlxliff` XML.
@@ -720,40 +749,13 @@ pub fn emit_sdlxliff(doc: &Document) -> Result<Vec<u8>> {
         .write_event(Event::Start(xliff))
         .map_err(xml_emit_err("sdlxliff"))?;
 
-    // Collect all segment comments into `<doc-info><cmt-defs>`.
-    let mut all_comments: Vec<(String, &Note, Option<String>, Option<String>)> = Vec::new();
-    let mut cmt_seq = 0usize;
-    let mut seg_comment_ids: BTreeMap<(String, String, String), Vec<String>> = BTreeMap::new();
-
-    for (file, unit, seg) in doc.all_segments() {
-        for note in &seg.notes {
-            cmt_seq += 1;
-            let cid = note.id.clone().unwrap_or_else(|| format!("cmt-{cmt_seq}"));
-            let date = seg.metadata.get(&format!("sdl:cmt_date:{cid}")).cloned();
-            let sev = seg
-                .metadata
-                .get(&format!("sdl:cmt_severity:{cid}"))
-                .cloned()
-                .or_else(|| {
-                    note.priority.map(|p| {
-                        if p <= 2 {
-                            "High".to_string()
-                        } else if p <= 6 {
-                            "Medium".to_string()
-                        } else {
-                            "Low".to_string()
-                        }
-                    })
-                });
-            all_comments.push((cid.clone(), note, date, sev));
-            seg_comment_ids
-                .entry((file.id.clone(), unit.id.clone(), seg.id.clone()))
-                .or_default()
-                .push(cid);
-        }
+    // Comment definitions live in the header, one per ID. A definition can hold a thread of
+    // comments and be referenced from several segments.
+    let mut comments = SdlComments::default();
+    for (_, _, seg) in doc.all_segments() {
+        comments.add_segment(seg);
     }
-
-    if !all_comments.is_empty() {
+    if !comments.defs.is_empty() {
         let mut doc_info = BytesStart::new("doc-info");
         doc_info.push_attribute(("xmlns", "http://sdl.com/FileTypes/SdlXliff/1.0"));
         writer
@@ -762,48 +764,39 @@ pub fn emit_sdlxliff(doc: &Document) -> Result<Vec<u8>> {
         writer
             .write_event(Event::Start(BytesStart::new("cmt-defs")))
             .map_err(xml_emit_err("sdlxliff"))?;
-        for (cid, note, date, sev) in &all_comments {
-            let mut cmt = BytesStart::new("cmt");
-            cmt.push_attribute(("id", cid.as_str()));
+        for (cid, thread) in &comments.defs {
+            let mut def = BytesStart::new("cmt-def");
+            def.push_attribute(("id", cid.as_str()));
             writer
-                .write_event(Event::Start(cmt))
+                .write_event(Event::Start(def))
                 .map_err(xml_emit_err("sdlxliff"))?;
             writer
                 .write_event(Event::Start(BytesStart::new("Comments")))
                 .map_err(xml_emit_err("sdlxliff"))?;
-            let mut comment = BytesStart::new("Comment");
-            if let Some(ref user) = note.author {
-                comment.push_attribute(("user", user.as_str()));
+            for entry in thread {
+                let mut comment = BytesStart::new("Comment");
+                comment.push_attribute(("severity", entry.severity.as_str()));
+                comment.push_attribute(("user", entry.note.author.as_deref().unwrap_or_default()));
+                if let Some(date) = entry.date {
+                    comment.push_attribute(("date", date));
+                }
+                comment.push_attribute(("version", "1.0"));
+                write_inline_element(&mut writer, comment, "sdlxliff", |w| {
+                    w.write_event(Event::Text(BytesText::new(&entry.note.text)))
+                        .map_err(xml_emit_err("sdlxliff"))
+                })?;
             }
-            if let Some(d) = date {
-                comment.push_attribute(("date", d.as_str()));
+            for name in ["Comments", "cmt-def"] {
+                writer
+                    .write_event(Event::End(BytesEnd::new(name)))
+                    .map_err(xml_emit_err("sdlxliff"))?;
             }
-            if let Some(s) = sev {
-                comment.push_attribute(("severity", s.as_str()));
-            }
-            comment.push_attribute(("version", "1.0"));
+        }
+        for name in ["cmt-defs", "doc-info"] {
             writer
-                .write_event(Event::Start(comment))
-                .map_err(xml_emit_err("sdlxliff"))?;
-            writer
-                .write_event(Event::Text(BytesText::new(&note.text)))
-                .map_err(xml_emit_err("sdlxliff"))?;
-            writer
-                .write_event(Event::End(BytesEnd::new("Comment")))
-                .map_err(xml_emit_err("sdlxliff"))?;
-            writer
-                .write_event(Event::End(BytesEnd::new("Comments")))
-                .map_err(xml_emit_err("sdlxliff"))?;
-            writer
-                .write_event(Event::End(BytesEnd::new("cmt")))
+                .write_event(Event::End(BytesEnd::new(name)))
                 .map_err(xml_emit_err("sdlxliff"))?;
         }
-        writer
-            .write_event(Event::End(BytesEnd::new("cmt-defs")))
-            .map_err(xml_emit_err("sdlxliff"))?;
-        writer
-            .write_event(Event::End(BytesEnd::new("doc-info")))
-            .map_err(xml_emit_err("sdlxliff"))?;
     }
 
     for file in &doc.files {
@@ -845,81 +838,70 @@ pub fn emit_sdlxliff(doc: &Document) -> Result<Vec<u8>> {
                 .write_event(Event::Start(tu))
                 .map_err(xml_emit_err("sdlxliff"))?;
 
-            // <source> (concatenation of segments)
-            writer
-                .write_event(Event::Start(BytesStart::new("source")))
-                .map_err(xml_emit_err("sdlxliff"))?;
-            for (idx, seg) in unit.segments.iter().enumerate() {
-                if idx > 0 {
-                    writer
-                        .write_event(Event::Text(BytesText::new(" ")))
-                        .map_err(xml_emit_err("sdlxliff"))?;
+            write_inline_element(&mut writer, BytesStart::new("source"), "sdlxliff", |w| {
+                for (idx, seg) in unit.segments.iter().enumerate() {
+                    if idx > 0 {
+                        w.write_event(Event::Text(BytesText::new(" ")))
+                            .map_err(xml_emit_err("sdlxliff"))?;
+                    }
+                    write_xliff_richtext(w, &seg.source, "sdlxliff")?;
                 }
-                write_xliff_richtext(&mut writer, &seg.source, "sdlxliff")?;
-            }
-            writer
-                .write_event(Event::End(BytesEnd::new("source")))
-                .map_err(xml_emit_err("sdlxliff"))?;
+                Ok(())
+            })?;
 
-            // <seg-source>
-            writer
-                .write_event(Event::Start(BytesStart::new("seg-source")))
-                .map_err(xml_emit_err("sdlxliff"))?;
-            for seg in &unit.segments {
-                let mut mrk = BytesStart::new("mrk");
-                mrk.push_attribute(("mtype", "seg"));
-                mrk.push_attribute(("mid", seg.id.as_str()));
+            // Trados leaves untranslatable structure unsegmented. Keep it that way.
+            let untouched = unit.segments.iter().all(|seg| {
+                seg.notes.is_empty() && seg.target.as_ref().is_none_or(RichText::is_empty)
+            });
+            if untouched && unit.metadata.contains_key(SDL_UNSEGMENTED) {
+                for note in &unit.notes {
+                    write_xliff_note(&mut writer, note, "sdlxliff")?;
+                }
                 writer
-                    .write_event(Event::Start(mrk))
+                    .write_event(Event::End(BytesEnd::new("trans-unit")))
                     .map_err(xml_emit_err("sdlxliff"))?;
-                write_xliff_richtext(&mut writer, &seg.source, "sdlxliff")?;
-                writer
-                    .write_event(Event::End(BytesEnd::new("mrk")))
-                    .map_err(xml_emit_err("sdlxliff"))?;
+                continue;
             }
-            writer
-                .write_event(Event::End(BytesEnd::new("seg-source")))
-                .map_err(xml_emit_err("sdlxliff"))?;
 
-            // <target>
-            writer
-                .write_event(Event::Start(BytesStart::new("target")))
-                .map_err(xml_emit_err("sdlxliff"))?;
-            for seg in &unit.segments {
-                let mut mrk = BytesStart::new("mrk");
-                mrk.push_attribute(("mtype", "seg"));
-                mrk.push_attribute(("mid", seg.id.as_str()));
-                writer
-                    .write_event(Event::Start(mrk))
-                    .map_err(xml_emit_err("sdlxliff"))?;
-
-                let cids = seg_comment_ids
-                    .get(&(file.id.clone(), unit.id.clone(), seg.id.clone()))
-                    .cloned()
-                    .unwrap_or_default();
-                for cid in &cids {
-                    let mut cmrk = BytesStart::new("mrk");
-                    cmrk.push_attribute(("mtype", "x-sdl-comment"));
-                    cmrk.push_attribute(("sdl:cid", cid.as_str()));
-                    writer
-                        .write_event(Event::Start(cmrk))
-                        .map_err(xml_emit_err("sdlxliff"))?;
-                }
-                if let Some(ref trg) = seg.target {
-                    write_xliff_richtext(&mut writer, trg, "sdlxliff")?;
-                }
-                for _ in &cids {
-                    writer
-                        .write_event(Event::End(BytesEnd::new("mrk")))
-                        .map_err(xml_emit_err("sdlxliff"))?;
-                }
-                writer
-                    .write_event(Event::End(BytesEnd::new("mrk")))
-                    .map_err(xml_emit_err("sdlxliff"))?;
+            for (element, side) in [
+                ("seg-source", NoteTarget::Source),
+                ("target", NoteTarget::Target),
+            ] {
+                write_inline_element(&mut writer, BytesStart::new(element), "sdlxliff", |w| {
+                    for (idx, seg) in unit.segments.iter().enumerate() {
+                        if idx > 0 {
+                            w.write_event(Event::Text(BytesText::new(" ")))
+                                .map_err(xml_emit_err("sdlxliff"))?;
+                        }
+                        let mut mrk = BytesStart::new("mrk");
+                        mrk.push_attribute(("mtype", "seg"));
+                        mrk.push_attribute(("mid", seg.id.as_str()));
+                        let text = match side {
+                            NoteTarget::Source => Some(&seg.source),
+                            _ => seg.target.as_ref(),
+                        };
+                        let cids = &comments.ids_on(seg, side);
+                        write_inline_element(w, mrk, "sdlxliff", |w| {
+                            for cid in cids {
+                                let mut cmrk = BytesStart::new("mrk");
+                                cmrk.push_attribute(("mtype", "x-sdl-comment"));
+                                cmrk.push_attribute(("sdl:cid", cid.as_str()));
+                                w.write_event(Event::Start(cmrk))
+                                    .map_err(xml_emit_err("sdlxliff"))?;
+                            }
+                            if let Some(text) = text {
+                                write_xliff_richtext(w, text, "sdlxliff")?;
+                            }
+                            for _ in cids {
+                                w.write_event(Event::End(BytesEnd::new("mrk")))
+                                    .map_err(xml_emit_err("sdlxliff"))?;
+                            }
+                            Ok(())
+                        })?;
+                    }
+                    Ok(())
+                })?;
             }
-            writer
-                .write_event(Event::End(BytesEnd::new("target")))
-                .map_err(xml_emit_err("sdlxliff"))?;
 
             // <sdl:seg-defs>
             writer
@@ -930,9 +912,12 @@ pub fn emit_sdlxliff(doc: &Document) -> Result<Vec<u8>> {
                 s_el.push_attribute(("id", seg.id.as_str()));
                 let conf = sdl_conf_from_segment(seg);
                 s_el.push_attribute(("conf", conf));
-                if let Some(orig) = sdl_origin_from_segment(seg) {
-                    s_el.push_attribute(("origin", orig));
+                let origin = sdl_origin_from_segment(seg);
+                if let Some(origin) = origin {
+                    s_el.push_attribute(("origin", origin));
                 }
+                // These describe the original match, so they lapse once that is replaced.
+                let same_origin = seg.metadata.get("sdl:origin").map(String::as_str) == origin;
                 if let Some(pct) = seg.match_score {
                     let pct_s = pct.to_string();
                     s_el.push_attribute(("percent", pct_s.as_str()));
@@ -940,10 +925,10 @@ pub fn emit_sdlxliff(doc: &Document) -> Result<Vec<u8>> {
                 if seg.locked {
                     s_el.push_attribute(("locked", "true"));
                 }
-                if let Some(sys) = seg.metadata.get("sdl:origin-system") {
+                if same_origin && let Some(sys) = seg.metadata.get("sdl:origin-system") {
                     s_el.push_attribute(("origin-system", sys.as_str()));
                 }
-                if let Some(tm) = seg.metadata.get("sdl:text-match") {
+                if same_origin && let Some(tm) = seg.metadata.get("sdl:text-match") {
                     s_el.push_attribute(("text-match", tm.as_str()));
                 }
                 writer
@@ -953,6 +938,15 @@ pub fn emit_sdlxliff(doc: &Document) -> Result<Vec<u8>> {
             writer
                 .write_event(Event::End(BytesEnd::new("sdl:seg-defs")))
                 .map_err(xml_emit_err("sdlxliff"))?;
+            for seg in &unit.segments {
+                for cid in comments.ids_on(seg, NoteTarget::Unit) {
+                    let mut cmt = BytesStart::new("sdl:cmt");
+                    cmt.push_attribute(("id", cid.as_str()));
+                    writer
+                        .write_event(Event::Empty(cmt))
+                        .map_err(xml_emit_err("sdlxliff"))?;
+                }
+            }
 
             for note in &unit.notes {
                 write_xliff_note(&mut writer, note, "sdlxliff")?;
@@ -975,12 +969,91 @@ pub fn emit_sdlxliff(doc: &Document) -> Result<Vec<u8>> {
         .write_event(Event::End(BytesEnd::new("xliff")))
         .map_err(xml_emit_err("sdlxliff"))?;
 
-    Ok(writer.into_inner())
+    finish_xml(writer, "sdlxliff")
+}
+
+struct SdlCommentEntry<'a> {
+    note: &'a Note,
+    date: Option<&'a str>,
+    severity: String,
+}
+
+/// Comment definitions for the header, and which part of each segment refers to them.
+#[derive(Default)]
+struct SdlComments<'a> {
+    defs: BTreeMap<String, Vec<SdlCommentEntry<'a>>>,
+    /// Keyed by segment address: IDs are only unique within a unit, if that.
+    refs: BTreeMap<*const Segment, Vec<(String, NoteTarget)>>,
+    generated: usize,
+}
+
+impl<'a> SdlComments<'a> {
+    fn add_segment(&mut self, seg: &'a Segment) {
+        let mut threads: BTreeMap<String, Vec<SdlCommentEntry<'a>>> = BTreeMap::new();
+        let refs = self.refs.entry(std::ptr::from_ref(seg)).or_default();
+        for note in &seg.notes {
+            let cid = note.id.clone().unwrap_or_else(|| {
+                self.generated += 1;
+                format!("cmt-{}", self.generated)
+            });
+            let side = note.applies_to.unwrap_or(NoteTarget::Target);
+            if !refs.iter().any(|(id, _)| *id == cid) {
+                refs.push((cid.clone(), side));
+            }
+            let thread = threads.entry(cid.clone()).or_default();
+            let detail = |name| {
+                seg.metadata
+                    .get(&sdl_comment_key(name, &cid, thread.len()))
+                    .map(String::as_str)
+            };
+            let entry = SdlCommentEntry {
+                note,
+                date: detail("date"),
+                severity: detail("severity").map_or_else(
+                    || {
+                        match note.priority {
+                            Some(p) if p <= 2 => "High",
+                            Some(p) if p <= 6 => "Medium",
+                            _ => "Low",
+                        }
+                        .to_string()
+                    },
+                    str::to_string,
+                ),
+            };
+            thread.push(entry);
+        }
+        for (cid, thread) in threads {
+            // The same comment on a later segment repeats a definition already collected.
+            let known = self.defs.entry(cid).or_default();
+            for entry in thread {
+                if !known.iter().any(|k| {
+                    k.note.text == entry.note.text
+                        && k.note.author == entry.note.author
+                        && k.date == entry.date
+                }) {
+                    known.push(entry);
+                }
+            }
+        }
+    }
+
+    fn ids_on(&self, seg: &Segment, side: NoteTarget) -> Vec<&String> {
+        self.refs
+            .get(&std::ptr::from_ref(seg))
+            .into_iter()
+            .flatten()
+            .filter(|(_, s)| *s == side)
+            .map(|(id, _)| id)
+            .collect()
+    }
 }
 
 fn sdl_conf_from_segment(seg: &Segment) -> &'static str {
+    // The original level only stands while the segment is still in the state it stood for.
     if let Some(ref sub) = seg.sub_state
         && let Some(raw) = sub.strip_prefix("sdl:")
+        && sdl_conf_to_state(raw, seg.target.is_some()) == Some(seg.state)
     {
         match raw {
             "Draft" => return "Draft",
@@ -1005,7 +1078,9 @@ fn sdl_conf_from_segment(seg: &Segment) -> &'static str {
 }
 
 fn sdl_origin_from_segment(seg: &Segment) -> Option<&str> {
-    if let Some(orig) = seg.metadata.get("sdl:origin") {
+    if let Some(orig) = seg.metadata.get("sdl:origin")
+        && seg.match_origin == Some(sdl_origin_to_match_origin(orig))
+    {
         return Some(orig.as_str());
     }
     seg.match_origin.map(|o| match o {
@@ -1094,8 +1169,14 @@ pub fn parse_mqxliff(input: &[u8]) -> Result<Document> {
                         });
                     }
                     "trans-unit" => {
-                        let unit = parse_mq_trans_unit(&mut reader, e)?;
+                        let mut unit = parse_mq_trans_unit(&mut reader, e)?;
                         if let Some(ref mut f) = cur_file {
+                            if unit.id.is_empty() {
+                                unit.id = format!("u{}", f.units.len() + 1);
+                                for seg in &mut unit.segments {
+                                    seg.unit_id = Some(unit.id.clone());
+                                }
+                            }
                             f.units.push(unit);
                         }
                     }
@@ -1193,12 +1274,12 @@ fn parse_mq_trans_unit(
     let mut seg_notes: Vec<Note> = Vec::new();
     let mut unit_notes: Vec<Note> = Vec::new();
     let mut in_mq_comments = false;
+    let mut xliff_state = Xliff12State::from_unit_attrs(start_elem)?;
     let mut buf = Vec::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
-                let full = attr_key_str(e.name().as_ref());
                 let lname = local_name_str(e.name().as_ref());
                 match lname.as_str() {
                     "source" => {
@@ -1206,23 +1287,26 @@ fn parse_mq_trans_unit(
                         source = rt;
                     }
                     "target" => {
+                        xliff_state.read_target_attrs(e)?;
                         let (rt, _) = parse_xliff_richtext(reader, "target")?;
                         if !rt.is_empty() {
                             target = Some(rt);
                         }
                     }
-                    "comments" if full.starts_with("mq:") || lname == "comments" => {
+                    "comments" => {
                         in_mq_comments = true;
                     }
                     "comment" if in_mq_comments => {
-                        let note = parse_mq_comment(reader, e, &mut seg_meta)?;
-                        seg_notes.push(note);
+                        let seq = seg_notes.len() + 1;
+                        seg_notes.extend(parse_mq_comment(reader, e, seq, &mut seg_meta)?);
                     }
                     "note" => {
                         let note = parse_xliff_note(reader, e)?;
                         unit_notes.push(note);
                     }
-                    _ => {}
+                    // memoQ keeps earlier versions and the inserted match here, each with a
+                    // `<source>`, `<target>` and comments of its own.
+                    _ => skip_element(reader, e)?,
                 }
             }
             Ok(Event::End(ref e)) => {
@@ -1250,7 +1334,7 @@ fn parse_mq_trans_unit(
     let (state, approved, match_origin, sub_state) =
         map_mq_status(mq_status.as_deref(), target.is_some());
 
-    let seg = Segment {
+    let mut seg = Segment {
         id: "1".to_string(),
         unit_id: Some(unit_id.clone()),
         source,
@@ -1264,6 +1348,9 @@ fn parse_mq_trans_unit(
         notes: seg_notes,
         metadata: seg_meta,
     };
+    if mq_status.is_none() {
+        xliff_state.apply(&mut seg);
+    }
 
     Ok(TranslationUnit {
         id: unit_id,
@@ -1331,23 +1418,38 @@ fn map_mq_status(
     }
 }
 
+/// Metadata key for an attribute of the memoQ comment with this ID.
+fn mq_comment_key(id: &str, attribute: &str) -> String {
+    format!("mq:comment:{id}:{attribute}")
+}
+
+/// Parse a memoQ comment, or return `None` for one the user has deleted.
 fn parse_mq_comment(
     reader: &mut Reader<&[u8]>,
     start_elem: &BytesStart<'_>,
+    seq: usize,
     seg_meta: &mut BTreeMap<String, String>,
-) -> Result<Note> {
+) -> Result<Option<Note>> {
+    let mut id = None;
     let mut author = None;
     let mut applies_to = Some(NoteTarget::Target);
     let mut priority = None;
-    let mut created = None;
-    let mut severity = None;
+    let mut deleted = false;
+    // Attributes with no place in `Note`, kept so that export can restore them.
+    let mut details: Vec<(&str, String)> = Vec::new();
 
     for attr in start_elem.attributes().flatten() {
         let k = local_name_str(attr.key.as_ref());
         let v = decode_attr(&attr)?;
         match k.as_str() {
-            "creator" | "author" => author = Some(v),
-            "created" => created = Some(v),
+            "id" => id = Some(v),
+            // memoQ writes `creatoruser`, `time` and `appliesto`. Bifolio 0.3.0 and earlier
+            // wrote the other spellings.
+            "creatoruser" | "creator" | "author" => author = Some(v),
+            "time" | "created" => details.push(("time", v)),
+            "deleted" => deleted = v.eq_ignore_ascii_case("true"),
+            "category" => details.push(("category", v)),
+            "origin" => details.push(("origin", v)),
             "severity" => {
                 priority = Some(match v.to_ascii_lowercase().as_str() {
                     "error" | "high" | "critical" => 1,
@@ -1355,35 +1457,49 @@ fn parse_mq_comment(
                     "information" | "info" | "low" => 8,
                     _ => 5,
                 });
-                severity = Some(v);
+                details.push(("severity", v));
             }
-            "appliesTo" | "applies-to" => {
+            "appliesto" | "appliesTo" | "applies-to" => {
                 applies_to = Some(match v.to_ascii_lowercase().as_str() {
                     "source" => NoteTarget::Source,
                     "target" => NoteTarget::Target,
                     _ => NoteTarget::Unit,
                 });
+                details.push(("appliesto", v));
             }
             _ => {}
         }
     }
 
     let text = read_plain_element_text(reader, "comment", "mqxliff")?;
-    if let Some(c) = created {
-        seg_meta.insert("mq:comment_created".to_string(), c);
+    if deleted {
+        return Ok(None);
     }
-    if let Some(s) = severity {
-        seg_meta.insert("mq:comment_severity".to_string(), s);
+    let id = id
+        .filter(|id| !id.is_empty())
+        .unwrap_or_else(|| format!("mq-{seq}"));
+    for (attribute, value) in details {
+        // The documented keys describe the first comment.
+        if let Some(legacy) = match attribute {
+            "time" => Some("mq:comment_created"),
+            "severity" => Some("mq:comment_severity"),
+            _ => None,
+        } {
+            seg_meta
+                .entry(legacy.to_string())
+                .or_insert_with(|| value.clone());
+        }
+        seg_meta.insert(mq_comment_key(&id, attribute), value);
     }
 
-    Ok(Note {
-        id: None,
+    Ok(Some(Note {
+        id: Some(id),
         applies_to,
         category: Some("mq-comment".to_string()),
         priority,
         author,
         text,
-    })
+    }))
 }
 
 /// Emit a [`Document`] as well-formed, round-trip-safe memoQ `.mqxliff` XML.
@@ -1457,6 +1573,7 @@ pub fn emit_mqxliff(doc: &Document) -> Result<Vec<u8>> {
                 }
                 for (mk, mv) in &seg.metadata {
                     if mk.starts_with("mq:")
+                        && !mk.starts_with("mq:comment:")
                         && !matches!(
                             mk.as_str(),
                             "mq:status"
@@ -1474,61 +1591,68 @@ pub fn emit_mqxliff(doc: &Document) -> Result<Vec<u8>> {
                     .write_event(Event::Start(tu))
                     .map_err(xml_emit_err("mqxliff"))?;
 
-                writer
-                    .write_event(Event::Start(BytesStart::new("source")))
-                    .map_err(xml_emit_err("mqxliff"))?;
-                write_xliff_richtext(&mut writer, &seg.source, "mqxliff")?;
-                writer
-                    .write_event(Event::End(BytesEnd::new("source")))
-                    .map_err(xml_emit_err("mqxliff"))?;
-
-                writer
-                    .write_event(Event::Start(BytesStart::new("target")))
-                    .map_err(xml_emit_err("mqxliff"))?;
-                if let Some(ref trg) = seg.target {
-                    write_xliff_richtext(&mut writer, trg, "mqxliff")?;
-                }
-                writer
-                    .write_event(Event::End(BytesEnd::new("target")))
-                    .map_err(xml_emit_err("mqxliff"))?;
+                write_inline_element(&mut writer, BytesStart::new("source"), "mqxliff", |w| {
+                    write_xliff_richtext(w, &seg.source, "mqxliff")
+                })?;
+                write_inline_element(&mut writer, BytesStart::new("target"), "mqxliff", |w| {
+                    match seg.target {
+                        Some(ref trg) => write_xliff_richtext(w, trg, "mqxliff"),
+                        None => Ok(()),
+                    }
+                })?;
 
                 if !seg.notes.is_empty() {
                     writer
                         .write_event(Event::Start(BytesStart::new("mq:comments")))
                         .map_err(xml_emit_err("mqxliff"))?;
-                    for note in &seg.notes {
-                        let mut c_el = BytesStart::new("mq:comment");
-                        if let Some(ref author) = note.author {
-                            c_el.push_attribute(("creator", author.as_str()));
-                        }
-                        if let Some(created) = seg.metadata.get("mq:comment_created") {
-                            c_el.push_attribute(("created", created.as_str()));
-                        }
-                        let sev = seg
-                            .metadata
-                            .get("mq:comment_severity")
-                            .map(String::as_str)
-                            .unwrap_or_else(|| match note.priority {
-                                Some(p) if p <= 2 => "Error",
-                                Some(p) if p <= 5 => "Warning",
-                                _ => "Information",
-                            });
-                        c_el.push_attribute(("severity", sev));
-                        let applies = match note.applies_to {
-                            Some(NoteTarget::Source) => "source",
-                            Some(NoteTarget::Unit) => "both",
-                            _ => "target",
+                    for (idx, note) in seg.notes.iter().enumerate() {
+                        let id = note.id.clone().unwrap_or_else(|| format!("mq-{}", idx + 1));
+                        let detail = |attribute| {
+                            seg.metadata
+                                .get(&mq_comment_key(&id, attribute))
+                                .map(String::as_str)
                         };
-                        c_el.push_attribute(("appliesTo", applies));
-                        writer
-                            .write_event(Event::Start(c_el))
-                            .map_err(xml_emit_err("mqxliff"))?;
-                        writer
-                            .write_event(Event::Text(BytesText::new(&note.text)))
-                            .map_err(xml_emit_err("mqxliff"))?;
-                        writer
-                            .write_event(Event::End(BytesEnd::new("mq:comment")))
-                            .map_err(xml_emit_err("mqxliff"))?;
+                        // Documents imported by earlier versions hold one shared value.
+                        let shared = |key| {
+                            (note.id.is_none())
+                                .then(|| seg.metadata.get(key).map(String::as_str))
+                                .flatten()
+                        };
+                        let mut c_el = BytesStart::new("mq:comment");
+                        c_el.push_attribute(("id", id.as_str()));
+                        c_el.push_attribute((
+                            "creatoruser",
+                            note.author.as_deref().unwrap_or_default(),
+                        ));
+                        if let Some(time) = detail("time").or_else(|| shared("mq:comment_created"))
+                        {
+                            c_el.push_attribute(("time", time));
+                        }
+                        c_el.push_attribute(("deleted", "false"));
+                        c_el.push_attribute(("category", detail("category").unwrap_or("0")));
+                        c_el.push_attribute((
+                            "appliesto",
+                            detail("appliesto").unwrap_or(match note.applies_to {
+                                Some(NoteTarget::Source) => "Source",
+                                Some(NoteTarget::Unit) => "Row",
+                                _ => "Target",
+                            }),
+                        ));
+                        c_el.push_attribute(("origin", detail("origin").unwrap_or("User")));
+                        let severity = detail("severity")
+                            .or_else(|| shared("mq:comment_severity"))
+                            .or(note.priority.map(|p| match p {
+                                0..=2 => "Error",
+                                3..=5 => "Warning",
+                                _ => "Information",
+                            }));
+                        if let Some(severity) = severity {
+                            c_el.push_attribute(("severity", severity));
+                        }
+                        write_inline_element(&mut writer, c_el, "mqxliff", |w| {
+                            w.write_event(Event::Text(BytesText::new(&note.text)))
+                                .map_err(xml_emit_err("mqxliff"))
+                        })?;
                     }
                     writer
                         .write_event(Event::End(BytesEnd::new("mq:comments")))
@@ -1557,12 +1681,14 @@ pub fn emit_mqxliff(doc: &Document) -> Result<Vec<u8>> {
         .write_event(Event::End(BytesEnd::new("xliff")))
         .map_err(xml_emit_err("mqxliff"))?;
 
-    Ok(writer.into_inner())
+    finish_xml(writer, "mqxliff")
 }
 
 fn mq_status_from_segment(seg: &Segment) -> &'static str {
+    // The original status only stands while the segment is still in the state it stood for.
     if let Some(ref sub) = seg.sub_state
         && let Some(raw) = sub.strip_prefix("mq:")
+        && map_mq_status(Some(raw), seg.target.is_some()).0 == seg.state
     {
         match raw {
             "NotStarted" => return "NotStarted",
@@ -1595,217 +1721,300 @@ fn mq_status_from_segment(seg: &Segment) -> &'static str {
 // Shared XLIFF 1.2 Inline-Tag XML Helpers (SDLXLIFF / MQXLIFF / Crowdin XLIFF)
 // ---------------------------------------------------------------------------
 
+/// Deepest inline-element nesting accepted. The parser recurses once per level, so an
+/// unbounded depth would let one file overflow the stack and abort the process.
+const MAX_INLINE_DEPTH: usize = 128;
+
+/// Parse inline content up to `</end_tag>`, returning it with the IDs of every Trados
+/// comment that marks part of it.
 fn parse_xliff_richtext(
     reader: &mut Reader<&[u8]>,
     end_tag: &str,
 ) -> Result<(RichText, Vec<String>)> {
-    let mut parts: Vec<TextPart> = Vec::new();
-    let mut comment_ids: Vec<String> = Vec::new();
-    let mut buf = Vec::new();
-    let mut depth = 0usize;
+    let mut inline = InlineContent::default();
+    parse_inline_until(reader, end_tag, &mut inline, 0)?;
+    Ok(inline.finish())
+}
 
+#[derive(Default)]
+struct InlineContent {
+    parts: Vec<TextPart>,
+    comment_ids: Vec<String>,
+}
+
+impl InlineContent {
+    fn push_text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if let Some(TextPart::Text(last)) = self.parts.last_mut() {
+            last.push_str(text);
+        } else {
+            self.parts.push(TextPart::Text(text.to_string()));
+        }
+    }
+
+    fn push_comment_id(&mut self, id: String) {
+        if !self.comment_ids.contains(&id) {
+            self.comment_ids.push(id);
+        }
+    }
+
+    fn finish(self) -> (RichText, Vec<String>) {
+        (RichText { parts: self.parts }, self.comment_ids)
+    }
+}
+
+fn parse_inline_until(
+    reader: &mut Reader<&[u8]>,
+    end_tag: &str,
+    out: &mut InlineContent,
+    depth: usize,
+) -> Result<()> {
+    if depth > MAX_INLINE_DEPTH {
+        return Err(xliff_parse_err(format!(
+            "inline elements are nested too deeply (limit {MAX_INLINE_DEPTH})"
+        )));
+    }
+    let mut open_mrks = 0usize;
+    let mut buf = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
                 let lname = local_name_str(e.name().as_ref());
-                if lname == end_tag && end_tag == "mrk" {
-                    // Nested `<mrk>` inside `<mrk mtype="seg">` (e.g. `x-sdl-comment`).
-                    for attr in e.attributes().flatten() {
-                        if local_name_str(attr.key.as_ref()) == "cid" {
-                            comment_ids.push(decode_attr(&attr)?);
-                        }
+                if lname == "mrk" {
+                    if let Some(cid) = sdl_comment_id(e)? {
+                        out.push_comment_id(cid);
                     }
-                    depth += 1;
-                } else if lname == "mrk" {
-                    for attr in e.attributes().flatten() {
-                        if local_name_str(attr.key.as_ref()) == "cid" {
-                            comment_ids.push(decode_attr(&attr)?);
-                        }
-                    }
-                    depth += 1;
+                    open_mrks += 1;
                 } else {
-                    handle_inline_start_tag(reader, e, &lname, &mut parts)?;
+                    parse_inline_element(reader, e, &lname, out, depth)?;
                 }
             }
             Ok(Event::Empty(ref e)) => {
                 let lname = local_name_str(e.name().as_ref());
-                handle_inline_empty_tag(e, &lname, &mut parts)?;
+                parse_empty_inline_element(e, &lname, out)?;
             }
             Ok(Event::Text(ref t)) => {
-                let s = t.unescape().map_err(|e| BifolioError::FormatParse {
-                    format: "xliff".to_string(),
-                    message: e.to_string(),
-                    line: None,
-                    column: None,
-                })?;
-                if !s.is_empty() {
-                    parts.push(TextPart::Text(s.into_owned()));
-                }
+                out.push_text(&t.unescape().map_err(|e| xliff_parse_err(e.to_string()))?);
             }
-            Ok(Event::CData(ref c)) => {
-                let s = String::from_utf8_lossy(c.as_ref()).into_owned();
-                if !s.is_empty() {
-                    parts.push(TextPart::Text(s));
-                }
-            }
+            Ok(Event::CData(ref c)) => out.push_text(&String::from_utf8_lossy(c.as_ref())),
             Ok(Event::End(ref e)) => {
                 let lname = local_name_str(e.name().as_ref());
-                if lname == "mrk" && depth > 0 {
-                    depth -= 1;
-                } else if lname == end_tag && depth == 0 {
+                if lname == "mrk" && open_mrks > 0 {
+                    open_mrks -= 1;
+                } else if lname == end_tag {
                     break;
                 }
             }
             Ok(Event::Eof) => break,
-            Err(err) => {
-                return Err(BifolioError::FormatParse {
-                    format: "xliff".to_string(),
-                    message: err.to_string(),
-                    line: None,
-                    column: None,
-                });
-            }
+            Err(err) => return Err(xliff_parse_err(err.to_string())),
             _ => {}
         }
         buf.clear();
     }
-
-    Ok((RichText { parts }, comment_ids))
+    Ok(())
 }
 
-fn handle_inline_start_tag(
-    reader: &mut Reader<&[u8]>,
-    e: &BytesStart<'_>,
-    lname: &str,
-    parts: &mut Vec<TextPart>,
-) -> Result<()> {
+fn xliff_parse_err(message: String) -> BifolioError {
+    BifolioError::FormatParse {
+        format: "xliff".to_string(),
+        message,
+        line: None,
+        column: None,
+    }
+}
+
+/// The comment ID of a Trados `<mrk mtype="x-sdl-comment" sdl:cid="...">`.
+fn sdl_comment_id(e: &BytesStart<'_>) -> Result<Option<String>> {
+    for attr in e.attributes().flatten() {
+        if local_name_str(attr.key.as_ref()) == "cid" {
+            return decode_attr(&attr).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+/// Build a tag from an inline element's attributes. `rid` pairs `<bpt>` with `<ept>` where
+/// their own IDs differ, as memoQ writes them.
+fn inline_tag(e: &BytesStart<'_>, lname: &str, kind: TagKind, seq: usize) -> Result<InlineTag> {
     let mut id = String::new();
+    let mut rid = None;
     let mut name = Some(lname.to_string());
-    let mut equiv = None;
+    let mut equiv_text = None;
     let mut disp = None;
+    let mut original_data = None;
     for attr in e.attributes().flatten() {
         let k = local_name_str(attr.key.as_ref());
         let v = decode_attr(&attr)?;
         match k.as_str() {
             "id" => id = v,
+            "rid" => rid = Some(v),
             "ctype" => name = Some(v),
-            "equiv-text" | "equiv" => equiv = Some(v),
+            "equiv-text" | "equiv" => equiv_text = Some(v),
             "disp" | "displaytext" => disp = Some(v),
+            "val" => original_data = Some(v),
             _ => {}
         }
     }
     if id.is_empty() {
-        id = format!("t{}", parts.len() + 1);
+        id = rid.clone().unwrap_or_else(|| format!("t{seq}"));
     }
+    let paired_id =
+        matches!(kind, TagKind::Open | TagKind::Close).then(|| rid.unwrap_or_else(|| id.clone()));
+    Ok(InlineTag {
+        id,
+        kind,
+        name,
+        original_data,
+        equiv_text,
+        disp,
+        can_copy: true,
+        can_delete: true,
+        can_reorder: true,
+        paired_id,
+        position: None,
+    })
+}
 
+fn parse_inline_element(
+    reader: &mut Reader<&[u8]>,
+    e: &BytesStart<'_>,
+    lname: &str,
+    out: &mut InlineContent,
+    depth: usize,
+) -> Result<()> {
+    let seq = out.parts.len() + 1;
     match lname {
         "g" | "pc" => {
-            parts.push(TextPart::Tag(InlineTag {
-                id: id.clone(),
-                kind: TagKind::Open,
-                name: name.clone(),
-                original_data: None,
-                equiv_text: equiv.clone(),
-                disp: disp.clone(),
-                can_copy: true,
-                can_delete: true,
-                can_reorder: true,
-                paired_id: Some(id.clone()),
-                position: None,
-            }));
-            let (inner, _) = parse_xliff_richtext(reader, lname)?;
-            parts.extend(inner.parts);
-            parts.push(TextPart::Tag(InlineTag {
-                id: id.clone(),
+            let open = inline_tag(e, lname, TagKind::Open, seq)?;
+            let close = InlineTag {
                 kind: TagKind::Close,
-                name,
-                original_data: None,
-                equiv_text: equiv,
-                disp,
-                can_copy: true,
-                can_delete: true,
-                can_reorder: true,
-                paired_id: Some(id),
-                position: None,
-            }));
+                ..open.clone()
+            };
+            out.parts.push(TextPart::Tag(open));
+            parse_inline_until(reader, lname, out, depth + 1)?;
+            out.parts.push(TextPart::Tag(close));
         }
         "bpt" | "ept" | "ph" | "it" => {
-            let raw_code = read_plain_element_text(reader, lname, "xliff")?;
             let kind = match lname {
                 "bpt" => TagKind::Open,
                 "ept" => TagKind::Close,
                 _ => TagKind::Placeholder,
             };
-            parts.push(TextPart::Tag(InlineTag {
-                id: id.clone(),
-                kind,
-                name,
-                original_data: if raw_code.is_empty() {
-                    None
-                } else {
-                    Some(raw_code)
-                },
-                equiv_text: equiv,
-                disp,
-                can_copy: true,
-                can_delete: true,
-                can_reorder: true,
-                paired_id: if matches!(kind, TagKind::Open | TagKind::Close) {
-                    Some(id)
-                } else {
-                    None
-                },
-                position: None,
-            }));
+            let mut tag = inline_tag(e, lname, kind, seq)?;
+            let raw_code = read_plain_element_text(reader, lname, "xliff")?;
+            tag.original_data = (!raw_code.is_empty()).then_some(raw_code);
+            out.parts.push(TextPart::Tag(tag));
+        }
+        // Look through unknown wrapper elements (e.g. `<mq:rxt>`).
+        _ => parse_inline_until(reader, lname, out, depth + 1)?,
+    }
+    Ok(())
+}
+
+fn parse_empty_inline_element(
+    e: &BytesStart<'_>,
+    lname: &str,
+    out: &mut InlineContent,
+) -> Result<()> {
+    let seq = out.parts.len() + 1;
+    match lname {
+        "mrk" => {
+            if let Some(cid) = sdl_comment_id(e)? {
+                out.push_comment_id(cid);
+            }
+        }
+        "g" | "pc" => {
+            let open = inline_tag(e, lname, TagKind::Open, seq)?;
+            let close = InlineTag {
+                kind: TagKind::Close,
+                ..open.clone()
+            };
+            out.parts.push(TextPart::Tag(open));
+            out.parts.push(TextPart::Tag(close));
         }
         _ => {
-            // Recurse transparently into unknown wrapper elements (e.g. `<mq:rxt>`).
-            let (inner, _) = parse_xliff_richtext(reader, lname)?;
-            parts.extend(inner.parts);
+            let kind = match lname {
+                "bpt" | "bx" => TagKind::Open,
+                "ept" | "ex" => TagKind::Close,
+                _ => TagKind::Placeholder,
+            };
+            out.parts
+                .push(TextPart::Tag(inline_tag(e, lname, kind, seq)?));
         }
     }
     Ok(())
 }
 
-fn handle_inline_empty_tag(
-    e: &BytesStart<'_>,
-    lname: &str,
-    parts: &mut Vec<TextPart>,
+/// Write one element whose content must not pick up indentation from `writer`, because
+/// whitespace between inline tags is part of the text.
+fn write_inline_element(
+    writer: &mut Writer<Vec<u8>>,
+    start: BytesStart<'_>,
+    fmt: &'static str,
+    content: impl FnOnce(&mut Writer<Vec<u8>>) -> Result<()>,
 ) -> Result<()> {
-    let mut id = String::new();
-    let mut name = Some(lname.to_string());
-    let mut equiv = None;
-    let mut disp = None;
-    let mut orig = None;
-    for attr in e.attributes().flatten() {
-        let k = local_name_str(attr.key.as_ref());
-        let v = decode_attr(&attr)?;
-        match k.as_str() {
-            "id" => id = v,
-            "ctype" => name = Some(v),
-            "equiv-text" | "equiv" => equiv = Some(v),
-            "disp" | "displaytext" => disp = Some(v),
-            "val" => orig = Some(v),
-            _ => {}
+    let mut inner = Writer::new(Vec::new());
+    content(&mut inner)?;
+    let inner = String::from_utf8(inner.into_inner()).map_err(|e| BifolioError::FormatEmit {
+        format: fmt.to_string(),
+        message: e.to_string(),
+    })?;
+    let end = start.to_end().into_owned();
+    writer
+        .write_event(Event::Start(start))
+        .map_err(xml_emit_err(fmt))?;
+    writer
+        .write_event(Event::Text(BytesText::from_escaped(inner)))
+        .map_err(xml_emit_err(fmt))?;
+    writer
+        .write_event(Event::End(end))
+        .map_err(xml_emit_err(fmt))
+}
+
+/// Drop characters XML 1.0 cannot represent, such as a control character pasted into a target.
+fn finish_xml(writer: Writer<Vec<u8>>, fmt: &'static str) -> Result<Vec<u8>> {
+    let xml = String::from_utf8(writer.into_inner()).map_err(|e| BifolioError::FormatEmit {
+        format: fmt.to_string(),
+        message: e.to_string(),
+    })?;
+    let legal = |c: char| !matches!(c, '\0'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}');
+    if xml.chars().all(legal) {
+        return Ok(xml.into_bytes());
+    }
+    Ok(xml.chars().filter(|c| legal(*c)).collect::<String>().into())
+}
+
+/// Whether a tag came from, or belongs in, a code-bearing `<bpt>` or `<ept>`.
+fn is_native_code_tag(tag: &InlineTag) -> bool {
+    tag.original_data.is_some() || matches!(tag.name.as_deref(), Some("bpt" | "ept"))
+}
+
+/// Indexes of open and close tags that nest properly, and so can be written as `<g>...</g>`.
+fn paired_g_tags(rt: &RichText) -> BTreeSet<usize> {
+    let mut open: Vec<(usize, &InlineTag)> = Vec::new();
+    let mut paired = BTreeSet::new();
+    for (idx, part) in rt.parts.iter().enumerate() {
+        let TextPart::Tag(tag) = part else { continue };
+        if is_native_code_tag(tag) || matches!(tag.name.as_deref(), Some("bx" | "ex")) {
+            continue;
+        }
+        match tag.kind {
+            TagKind::Open => open.push((idx, tag)),
+            TagKind::Close => {
+                // Closing tags stored by earlier versions had generated IDs and no pair ID.
+                let anonymous = tag.paired_id.is_none() && tag.id.starts_with("g_end_");
+                let found = open.iter().rposition(|(_, o)| anonymous || o.id == tag.id);
+                if let Some(at) = found {
+                    paired.extend([open[at].0, idx]);
+                    open.truncate(at);
+                }
+            }
+            TagKind::Placeholder | TagKind::Paired => {}
         }
     }
-    if id.is_empty() {
-        id = format!("x{}", parts.len() + 1);
-    }
-    parts.push(TextPart::Tag(InlineTag {
-        id,
-        kind: TagKind::Placeholder,
-        name,
-        original_data: orig,
-        equiv_text: equiv,
-        disp,
-        can_copy: true,
-        can_delete: true,
-        can_reorder: true,
-        paired_id: None,
-        position: None,
-    }));
-    Ok(())
+    paired
 }
 
 fn write_xliff_richtext(
@@ -1813,82 +2022,67 @@ fn write_xliff_richtext(
     rt: &RichText,
     fmt: &'static str,
 ) -> Result<()> {
-    for part in &rt.parts {
-        match part {
+    let g_tags = paired_g_tags(rt);
+    for (idx, part) in rt.parts.iter().enumerate() {
+        let tag = match part {
             TextPart::Text(t) => {
                 writer
                     .write_event(Event::Text(BytesText::new(t)))
                     .map_err(xml_emit_err(fmt))?;
+                continue;
             }
-            TextPart::Tag(tag) => match tag.kind {
-                TagKind::Open => {
-                    let mut el = BytesStart::new("bpt");
-                    el.push_attribute(("id", tag.id.as_str()));
-                    if let Some(ref name) = tag.name {
-                        el.push_attribute(("ctype", name.as_str()));
-                    }
-                    if let Some(ref eq) = tag.equiv_text {
-                        el.push_attribute(("equiv-text", eq.as_str()));
-                    }
-                    writer
-                        .write_event(Event::Start(el))
-                        .map_err(xml_emit_err(fmt))?;
-                    if let Some(ref data) = tag.original_data {
-                        writer
-                            .write_event(Event::Text(BytesText::new(data)))
-                            .map_err(xml_emit_err(fmt))?;
-                    }
-                    writer
-                        .write_event(Event::End(BytesEnd::new("bpt")))
-                        .map_err(xml_emit_err(fmt))?;
-                }
-                TagKind::Close => {
-                    let mut el = BytesStart::new("ept");
-                    el.push_attribute(("id", tag.id.as_str()));
-                    writer
-                        .write_event(Event::Start(el))
-                        .map_err(xml_emit_err(fmt))?;
-                    if let Some(ref data) = tag.original_data {
-                        writer
-                            .write_event(Event::Text(BytesText::new(data)))
-                            .map_err(xml_emit_err(fmt))?;
-                    }
-                    writer
-                        .write_event(Event::End(BytesEnd::new("ept")))
-                        .map_err(xml_emit_err(fmt))?;
-                }
-                TagKind::Placeholder | TagKind::Paired => {
-                    if let Some(ref data) = tag.original_data {
-                        let mut el = BytesStart::new("ph");
-                        el.push_attribute(("id", tag.id.as_str()));
-                        if let Some(ref eq) = tag.equiv_text {
-                            el.push_attribute(("equiv-text", eq.as_str()));
-                        }
-                        writer
-                            .write_event(Event::Start(el))
-                            .map_err(xml_emit_err(fmt))?;
-                        writer
-                            .write_event(Event::Text(BytesText::new(data)))
-                            .map_err(xml_emit_err(fmt))?;
-                        writer
-                            .write_event(Event::End(BytesEnd::new("ph")))
-                            .map_err(xml_emit_err(fmt))?;
-                    } else {
-                        let mut el = BytesStart::new("x");
-                        el.push_attribute(("id", tag.id.as_str()));
-                        if let Some(ref name) = tag.name {
-                            el.push_attribute(("ctype", name.as_str()));
-                        }
-                        if let Some(ref eq) = tag.equiv_text {
-                            el.push_attribute(("equiv-text", eq.as_str()));
-                        }
-                        writer
-                            .write_event(Event::Empty(el))
-                            .map_err(xml_emit_err(fmt))?;
-                    }
-                }
-            },
+            TextPart::Tag(tag) => tag,
+        };
+        let is_g = g_tags.contains(&idx);
+        if is_g && tag.kind == TagKind::Close {
+            writer
+                .write_event(Event::End(BytesEnd::new("g")))
+                .map_err(xml_emit_err(fmt))?;
+            continue;
         }
+        let element = match tag.kind {
+            TagKind::Open if is_g => "g",
+            TagKind::Open if is_native_code_tag(tag) => "bpt",
+            TagKind::Open => "bx",
+            TagKind::Close if is_native_code_tag(tag) => "ept",
+            TagKind::Close => "ex",
+            TagKind::Placeholder | TagKind::Paired if tag.original_data.is_some() => "ph",
+            TagKind::Placeholder | TagKind::Paired => "x",
+        };
+        let mut el = BytesStart::new(element);
+        el.push_attribute(("id", tag.id.as_str()));
+        if let Some(ref rid) = tag.paired_id
+            && *rid != tag.id
+        {
+            el.push_attribute(("rid", rid.as_str()));
+        }
+        // A tag without a `ctype` is named after its element; that name is not a `ctype`.
+        if let Some(ref name) = tag.name
+            && !matches!(
+                name.as_str(),
+                "g" | "pc" | "bpt" | "ept" | "bx" | "ex" | "ph" | "it" | "x"
+            )
+            && element != "ept"
+            && element != "ex"
+        {
+            el.push_attribute(("ctype", name.as_str()));
+        }
+        if let Some(ref eq) = tag.equiv_text {
+            el.push_attribute(("equiv-text", eq.as_str()));
+        }
+        match element {
+            "g" => writer.write_event(Event::Start(el)),
+            "bpt" | "ept" | "ph" => {
+                let end = el.to_end().into_owned();
+                let data = tag.original_data.as_deref().unwrap_or_default();
+                writer
+                    .write_event(Event::Start(el))
+                    .and_then(|()| writer.write_event(Event::Text(BytesText::new(data))))
+                    .and_then(|()| writer.write_event(Event::End(end)))
+            }
+            _ => writer.write_event(Event::Empty(el)),
+        }
+        .map_err(xml_emit_err(fmt))?;
     }
     Ok(())
 }
@@ -2775,7 +2969,13 @@ pub fn import_crowdin_bundle(
             .file_type
             .as_deref()
             .and_then(crate::project::parse_source_format)
-            .or_else(|| SourceFormat::from_path_hint(&src_glob));
+            .or_else(|| {
+                norm_files
+                    .iter()
+                    .find(|(path, _)| matches_glob(&src_glob, path))
+                    .and_then(|(path, content)| SourceFormat::detect(path, content.as_bytes()))
+                    .or_else(|| SourceFormat::from_path_hint(&src_glob))
+            });
 
         bifolio_mappings.push(FileMapping {
             source: src_glob.clone(),

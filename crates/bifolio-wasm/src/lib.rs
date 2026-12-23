@@ -152,29 +152,14 @@ fn to_json<T: Serialize>(value: &T) -> String {
 
 fn detect_format(filename: &str, content: &str) -> SourceFormat {
     let trimmed = content.trim_start();
-    if let Some(hint) = SourceFormat::from_path_hint(filename) {
-        if matches!(hint, SourceFormat::Xliff21)
-            && (trimmed.contains("version=\"1.2\"") || trimmed.contains("version='1.2'"))
-        {
-            return SourceFormat::Xliff12;
-        }
-        if matches!(hint, SourceFormat::Xliff21)
-            && (trimmed.contains("version=\"2.0\"") || trimmed.contains("version='2.0'"))
-        {
-            return SourceFormat::Xliff20;
-        }
-        return hint;
+    if let Some(format) = SourceFormat::detect(filename, content.as_bytes()) {
+        return format;
     }
 
     if trimmed.starts_with('<') {
         if trimmed.contains("<xliff") {
-            if trimmed.contains("version=\"1.2\"") || trimmed.contains("version='1.2'") {
-                return SourceFormat::Xliff12;
-            }
-            if trimmed.contains("version=\"2.0\"") || trimmed.contains("version='2.0'") {
-                return SourceFormat::Xliff20;
-            }
-            return SourceFormat::Xliff21;
+            return SourceFormat::xliff_version(content.as_bytes())
+                .unwrap_or(SourceFormat::Xliff21);
         }
         if trimmed.contains("<tmx") {
             return SourceFormat::Tmx14b;
