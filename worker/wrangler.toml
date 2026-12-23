@@ -29,6 +29,12 @@ PLANS = '{"plink_1UidQVI9ym0eRrS2q8oaJL8n":"pro","plink_1UidQXI9ym0eRrS2AOOIwRrO
 binding = "LICENCE_STORE"
 id = "0ae7528944094ab3b631dfdf78c65bed"
 
+# Per client address, across /claim and /api/licence/*.
+[[ratelimits]]
+name = "LICENCE_RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
+
 # Secrets configured via `wrangler secret put` (NEVER committed to git):
 # - STRIPE_KEY                 (live key; guarded by ALLOW_LIVE_STRIPE=1)
 # - STRIPE_WEBHOOK_SECRET      (whsec_... for we_1UidQiI9ym0eRrS23wxRnYr9)
