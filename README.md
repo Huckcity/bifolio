@@ -5,7 +5,7 @@
 Edit XLIFF 2.1, Trados `.sdlxliff`, memoQ `.mqxliff`, Gettext `.po`, Mozilla Fluent `.ftl`, and Android `strings.xml` locally, catch broken Unicode CLDR 49 plurals and tags with 44 deterministic LQA checks, and pay £290/yr per seat for unlimited words.
 
 - **Try Free in Your Browser (zero install, files stay on your device):** [https://bifolio.io/studio](https://bifolio.io/studio) · **Private Team TMS:** [https://bifolio.io/tms](https://bifolio.io/tms)
-- **Download Signed Release `0.3.0` Binaries & Native Desktop App (macOS notarised `.dmg`/CLI · Windows signed `.msi`/CLI · Linux `.deb`/`.AppImage`/musl · VS Code `.vsix`):** [https://github.com/Huckcity/bifolio/releases/latest](https://github.com/Huckcity/bifolio/releases/latest)
+- **Download Signed Release `0.3.1` Binaries & Native Desktop App (macOS notarised `.dmg`/CLI · Windows signed `.msi`/CLI · Linux `.deb`/`.AppImage`/musl · VS Code `.vsix`):** [https://github.com/Huckcity/bifolio/releases/latest](https://github.com/Huckcity/bifolio/releases/latest)
 - **Pricing & Licensing (14-day full refund, offline Ed25519 keys):** [https://bifolio.io/#pricing](https://bifolio.io/#pricing)
 - **Incumbent Comparison:** [https://bifolio.io/compare](https://bifolio.io/compare) · [Trados Alternative](https://bifolio.io/vs-trados) · [Lokalise & Crowdin Alternative](https://bifolio.io/vs-lokalise-crowdin)
 
@@ -86,7 +86,7 @@ flowchart TB
 
 ## Quickstart
 
-### 1. Install Signed Release `0.3.0` Desktop App & CLI Binaries (Fastest)
+### 1. Install Signed Release `0.3.1` Desktop App & CLI Binaries (Fastest)
 
 Download the signed native desktop installer (`.dmg`, `.msi`, `.deb`, `.AppImage`) or CLI archive for your OS (macOS Apple Silicon/Intel Developer ID signed & notarised, Windows x64 Azure Trusted Signing, static Linux x64/arm64 musl, and `SHA256SUMS.txt` / `DESKTOP-SHA256SUMS.txt`) from [GitHub Releases](https://github.com/Huckcity/bifolio/releases/latest), unpack `bifolio` onto your `PATH`, and verify:
 
