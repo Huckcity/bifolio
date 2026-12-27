@@ -11,11 +11,11 @@ interface LayoutProps {
 
 const NAV_ITEMS: Array<{ route: AppRoute; label: string; hash?: string }> = [
   { route: "/", label: "Overview" },
-  { route: "/studio", label: "Studio" },
-  { route: "/tms", label: "Team TMS" },
-  { route: "/compare", label: "Comparison" },
+  { route: "/studio", label: "Browser editor" },
+  { route: "/tms", label: "For teams" },
+  { route: "/compare", label: "Compare" },
   { route: "/", label: "Pricing", hash: "pricing" },
-  { route: "/docs", label: "Docs" },
+  { route: "/docs", label: "For developers" },
 ];
 
 export function Layout({ route, onNavigate, onOpenResendModal, children }: LayoutProps) {
@@ -32,7 +32,7 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
           <a href="/" className="brand-mark" onClick={handleLink("/")}>
             <span className="brand-folio-glyph" aria-hidden="true" />
             <span className="brand-title">Bifolio</span>
-            <span className="brand-edition">CAT · ICU · LQA</span>
+            <span className="brand-edition">App translation</span>
           </a>
 
           <nav className="nav-links" aria-label="Primary navigation">
@@ -55,7 +55,7 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
 
           <div className="nav-actions">
             <a href="/studio/" className="btn btn-primary btn-sm" onClick={handleLink("/studio")}>
-              Open Studio
+              Open a file free
             </a>
           </div>
         </div>
@@ -66,13 +66,13 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
       <footer className="site-footer">
         <div className="container footer-inner">
           <div className="footer-note">
-            Bifolio — Local-first CAT, translation memory, and automated LQA. Support:{" "}
+            Bifolio, translation software for apps and websites. Support:{" "}
             <a href="mailto:support@bifolio.io">support@bifolio.io</a>.
           </div>
 
           <div className="footer-links">
             <a href="/tms/" onClick={handleLink("/tms")}>
-              Team TMS
+              For teams
             </a>
             <a href="/xliff-editor/" onClick={handleLink("/xliff-editor")}>
               XLIFF Editor
@@ -87,7 +87,7 @@ export function Layout({ route, onNavigate, onOpenResendModal, children }: Layou
               ICU Plural Checker
             </a>
             <a href="/docs/" onClick={handleLink("/docs")}>
-              Docs
+              For developers
             </a>
             <button
               type="button"

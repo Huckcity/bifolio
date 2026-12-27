@@ -52,26 +52,26 @@ export function SuccessPage({ onNavigate }: SuccessPageProps) {
     <section className="section">
       <div className="container">
         <div className="section-header">
-          <span className="folio-num">Licence · Issued</span>
+          <span className="folio-num">Order complete</span>
           <div>
-            <h1 className="section-title">Your Bifolio offline Ed25519 licence &amp; downloads</h1>
+            <h1 className="section-title">Your licence key and downloads</h1>
             <p className="section-lead">
-              Store this signed key in your password manager or environment variable, then download
-              the signed {RELEASE_VERSION} binary for macOS, Linux, or Windows below.
+              Thank you for buying Bifolio. Install the desktop app, paste the key below into it, and
+              Pro switches on. Keep a copy of the key somewhere safe.
             </p>
           </div>
         </div>
 
         {!sessionId && (
           <div className="alert-box warn" style={{ marginBottom: 20 }}>
-            No Checkout session ID was provided in the address bar. If you completed a purchase,
-            use the Resend Licence Key button in the footer or email support@bifolio.io.
+            This page shows your key when you arrive from checkout. If you have paid, use the button
+            in the footer to send your key again, or email support@bifolio.io.
           </div>
         )}
 
         {loading && (
           <div className="alert-box" style={{ marginBottom: 20 }}>
-            Retrieving your signed licence key...
+            Getting your licence key...
           </div>
         )}
 
@@ -85,7 +85,7 @@ export function SuccessPage({ onNavigate }: SuccessPageProps) {
           <div className="panel-card" style={{ maxWidth: 820, marginBottom: 28 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <span className="badge badge-ok">
-                Tier: {state.tier || "Pro"} {state.seats ? `· ${state.seats} seats` : ""}
+                {state.tier || "Pro"} {state.seats ? `· ${state.seats} ${state.seats === 1 ? "person" : "people"}` : ""}
               </span>
               {state.expiresAt && (
                 <span className="badge badge-info">Valid until {state.expiresAt}</span>
@@ -96,7 +96,7 @@ export function SuccessPage({ onNavigate }: SuccessPageProps) {
 
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={handleCopy}>
-                {copied ? "Copied Key" : "Copy Licence Key"}
+                {copied ? "Copied" : "Copy the key"}
               </button>
               <a
                 href={BILLING_PORTAL_URL}
@@ -104,31 +104,47 @@ export function SuccessPage({ onNavigate }: SuccessPageProps) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Manage Billing &amp; Invoices
+                Invoices and renewals
               </a>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => onNavigate("/docs")}
               >
-                CLI Activation Guide
+                Command line guide
               </button>
             </div>
 
-            <pre className="code-block">{`export BIFOLIO_LICENCE_KEY="${state.licenceKey}"
+            <ol className="activation-steps" data-testid="activation-steps">
+              <li>Copy the key.</li>
+              <li>Install and open the desktop app from the downloads below.</li>
+              <li>
+                Click <strong>FREE TIER · ACTIVATE</strong> at the top right, or choose{" "}
+                <strong>Activate Offline Licence</strong> from the Tools menu.
+              </li>
+              <li>
+                Paste the key and click <strong>Verify &amp; Save Key</strong>. The button at the top
+                right then shows your licence.
+              </li>
+            </ol>
+
+            <details>
+              <summary>Use the key with the command line</summary>
+              <pre className="code-block">{`export BIFOLIO_LICENCE_KEY="${state.licenceKey}"
 bifolio licence verify "$BIFOLIO_LICENCE_KEY" --json`}</pre>
+            </details>
           </div>
         )}
 
         <div className="panel-card" style={{ maxWidth: 960 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <h2 style={{ fontSize: "1.35rem" }}>Download Signed Bifolio {RELEASE_VERSION}</h2>
+            <h2 style={{ fontSize: "1.35rem" }}>Download Bifolio {RELEASE_VERSION}</h2>
             <div style={{ display: "flex", gap: 12, fontSize: "0.86rem" }}>
               <a href={RELEASE_TAG_URL} target="_blank" rel="noopener noreferrer">
-                GitHub Release Page
+                All files for this version
               </a>
               <a href={SHA256SUMS_URL} target="_blank" rel="noopener noreferrer">
-                SHA256SUMS.txt
+                Checksums
               </a>
             </div>
           </div>
@@ -149,9 +165,12 @@ bifolio licence verify "$BIFOLIO_LICENCE_KEY" --json`}</pre>
             ))}
           </div>
 
-          <pre className="code-block">{`# Quick install on macOS (Apple Silicon) or Linux (x64)
+<details>
+            <summary>Install the command line from a terminal</summary>
+            <pre className="code-block">{`# Quick install on macOS (Apple Silicon) or Linux (x64)
 curl -fL https://github.com/Huckcity/bifolio/releases/download/v0.3.1/bifolio-v0.3.1-aarch64-apple-darwin.tar.gz | tar -xz
 ./bifolio --version`}</pre>
+          </details>
         </div>
       </div>
     </section>

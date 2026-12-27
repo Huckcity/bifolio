@@ -70,6 +70,28 @@ function buildMiniDoc(rows: MiniSegment[]): BifolioDocument {
   };
 }
 
+/** Plain wording for the mistakes seeded in the demo; anything else shows the engine's own text. */
+function plainProblem(issue: { rule_id: string; message: string }): string {
+  const quoted = [...issue.message.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  if (issue.rule_id === "LQA-ICU-003" && quoted[0] && issue.message.includes("extra=[]")) {
+    return `{${quoted[0]}} is missing from the translation, so the app has nowhere to show the number.`;
+  }
+  if (issue.rule_id === "LQA-TERM-002" && quoted.length >= 2) {
+    return `The glossary doesn’t allow “${quoted[0]}”. Use “${quoted[1]}”.`;
+  }
+  if (issue.rule_id === "LQA-TERM-001" && quoted.length >= 2) {
+    return `The glossary translates “${quoted[0]}” as “${quoted[1]}”, which isn’t in this line.`;
+  }
+  return issue.message;
+}
+
+const SEVERITY_WORDS: Record<string, string> = {
+  critical: "Must fix",
+  error: "Error",
+  warning: "Check",
+  info: "Note",
+};
+
 interface HeroMiniWorkbenchProps {
   onOpenFullStudio: () => void;
 }
@@ -112,26 +134,26 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
   };
 
   return (
-    <div className="codex-frame" aria-label="Interactive WebAssembly localization preview">
+    <div className="codex-frame" aria-label="Try the editor on a short German translation">
       <div className="codex-topbar">
         <div className="codex-title-group">
           <span className="codex-filename">checkout-flow.xlf</span>
           <span className="codex-pair-badge">en-US → de-DE</span>
         </div>
         <span className={`wasm-badge${engine ? "" : " loading"}`} data-testid="hero-wasm-status">
-          {engine ? `WASM ${engine.version} · ${engine.initMs} ms` : "Loading WASM engine..."}
+          {engine ? "Checks running" : "Starting checks..."}
         </span>
       </div>
 
       <div className="hero-workbench-caption">
-        Live local demo with 3 seeded bugs: edit the German target or click Apply{" "}
-        {topMatch ? `${topMatch.score}% ` : ""}TM to watch checks pass.
+        Try it: this German translation has mistakes in it. Edit the text, or use the suggested
+        match, and watch the problems clear.
       </div>
 
       <div className="bilingual-head">
-        <div>Folio</div>
-        <div>Source (en-US)</div>
-        <div>Target (de-DE · editable)</div>
+        <div>Line</div>
+        <div>English</div>
+        <div>German (type here)</div>
       </div>
 
       {rows.map((row, idx) => {
@@ -150,7 +172,7 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
               <span>§0{idx + 1}</span>
               <span
                 className={`badge ${segIssues.length === 0 ? "badge-ok" : "badge-critical"}`}
-                title={`${segIssues.length} LQA findings`}
+                title={`${segIssues.length} problems`}
               >
                 {segIssues.length === 0 ? "OK" : `${segIssues.length}!`}
               </span>
@@ -193,9 +215,9 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
               className={`badge ${lqaReport?.passed ? "badge-ok" : "badge-info"}`}
               data-testid="hero-mqm-badge"
             >
-              MQM{" "}
+              Score{" "}
               {lqaReport
-                ? `${lqaReport.mqm_score.toFixed(1)} / 100 (${lqaReport.passed ? "Pass" : "Gate Fail"})`
+                ? `${lqaReport.mqm_score.toFixed(1)} / 100 (${lqaReport.passed ? "pass" : "needs work"})`
                 : "—"}
             </span>
             <span
@@ -203,10 +225,10 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
                 lqaReport && lqaReport.issues.length === 0 ? "badge-ok" : "badge-critical"
               }`}
             >
-              {lqaReport ? `${lqaReport.issues.length} LQA findings` : "Checking..."}
+              {lqaReport ? `${lqaReport.issues.length} ${lqaReport.issues.length === 1 ? "problem" : "problems"}` : "Checking..."}
             </span>
             {topMatch && (
-              <span className="badge badge-ok">TM {topMatch.score}% match ready</span>
+              <span className="badge badge-ok">{topMatch.score}% match from memory</span>
             )}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -216,11 +238,11 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
                 className="btn btn-ghost btn-sm"
                 onClick={() => updateTarget(activeRow.id, topMatch.target)}
               >
-                Apply {topMatch.score}% TM
+                Use the match
               </button>
             )}
             <button type="button" className="btn btn-ink btn-sm" onClick={onOpenFullStudio}>
-              Full Studio
+              Open the full editor
             </button>
           </div>
         </div>
@@ -240,8 +262,8 @@ export function HeroMiniWorkbench({ onOpenFullStudio }: HeroMiniWorkbenchProps) 
                 key={`${issue.rule_id}-${issue.segment_id}-${idx}`}
                 style={{ display: "flex", gap: 8, alignItems: "baseline" }}
               >
-                <span className={`badge badge-${issue.severity}`}>{issue.rule_id}</span>
-                <span>{issue.message}</span>
+                <span className={`badge badge-${issue.severity}`}>{SEVERITY_WORDS[issue.severity] ?? issue.severity}</span>
+                <span>{plainProblem(issue)}</span>
               </div>
             ))}
           </div>
