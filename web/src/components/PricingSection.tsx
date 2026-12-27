@@ -29,13 +29,12 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
     <section id="pricing" className="section">
       <div className="container">
         <div className="section-header">
-          <span className="folio-num">§04 / Pricing</span>
+          <span className="folio-num">§05 / Pricing</span>
           <div>
-            <h2 className="section-title">Annual seat licensing with zero per-word metering</h2>
+            <h2 className="section-title">Prices</h2>
             <p className="section-lead">
-              Every paid tier includes the Native Desktop App, Native CLI, private Team TMS
-              server, Browser WASM Studio, unlimited words, unlimited locales, and offline Ed25519
-              licence verification.
+              You pay by the year for each person, with no limit on words or languages. After paying you
+              get a licence key to paste into the desktop app.
             </p>
           </div>
         </div>
@@ -47,14 +46,13 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
               £0 <span className="price-cadence">/ forever</span>
             </div>
             <p className="price-summary">
-              Zero-install Browser WASM Studio and single-file CLI inspection on macOS, Linux, and
-              Windows.
+              For small files and for trying it out. Works in your browser with nothing to install.
             </p>
             <ul className="price-features">
-              <li>Browser WebAssembly Studio up to 500 segments per file</li>
-              <li>XLIFF 2.1, SDLXLIFF, Gettext PO, Fluent, Android XML, and ICU checks</li>
-              <li>Live CLDR 49 plural and SRX 2.0 segmentation inspector</li>
-              <li>Signed {RELEASE_VERSION} single-file CLI inspect, check, and extract</li>
+              <li>Files with up to 500 lines of text</li>
+              <li>Placeholder, plural and glossary checks as you type</li>
+              <li>XLIFF, SDLXLIFF, PO, Fluent and Android files</li>
+              <li>Command line for checking one file at a time</li>
             </ul>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <button
@@ -62,7 +60,7 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
                 className="btn btn-ghost"
                 onClick={() => onNavigate("/studio")}
               >
-                Launch Browser Studio
+                Open the browser editor
               </button>
               <a
                 href={RELEASES_LATEST_URL}
@@ -70,26 +68,25 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Download Signed {RELEASE_VERSION} CLI
+                Download {RELEASE_VERSION}
               </a>
             </div>
           </article>
 
           <article className="price-card featured">
-            <div className="price-tier">Pro Seat</div>
+            <div className="price-tier">Pro</div>
             <div className="price-amount">
               £290 <span className="price-cadence">/ year</span>
             </div>
-            <div className="price-per-seat">1 named seat · £290/seat/yr</div>
+            <div className="price-per-seat">For one person</div>
             <p className="price-summary">
-              Native Desktop App, Native CLI, local Web CAT server, and offline Ed25519 key for
-              macOS, Linux, and Windows.
+              The desktop app for Windows, Mac and Linux, for translators and localization managers.
             </p>
             <ul className="price-features">
-              <li>Unlimited segments and unlimited words across 19 file formats</li>
-              <li>Local SQLite TMX 1.4b fuzzy memory and TBX v3 glossary engine</li>
-              <li>SDLXLIFF and MQXLIFF package migration with round-trip export</li>
-              <li>Batch automated LQA checks with SARIF 2.1.0 and MQM reports</li>
+              <li>Files of any length, in all 19 file types</li>
+              <li>Translation memory and glossary, with TMX and TBX import</li>
+              <li>Trados and memoQ bilingual files, saved back in the same format</li>
+              <li>Check whole folders from the command line and save a report</li>
             </ul>
             <button
               type="button"
@@ -97,25 +94,24 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
               disabled={busyPlan !== null}
               onClick={() => handleBuy("pro")}
             >
-              {busyPlan === "pro" ? "Opening Checkout..." : "Buy Pro Seat (£290/yr)"}
+              {busyPlan === "pro" ? "Opening Checkout..." : "Buy Pro, £290 a year"}
             </button>
           </article>
 
           <article className="price-card">
-            <div className="price-tier">Team · 5-Seat Packs</div>
+            <div className="price-tier">Team</div>
             <div className="price-amount">
               £990 <span className="price-cadence">/ year</span>
             </div>
-            <div className="price-per-seat">5-seat packs · £198/seat/yr · scale up to 45 seats at checkout</div>
+            <div className="price-per-seat">For five people · add more in fives, up to 45</div>
             <p className="price-summary">
-              Scale from 5 to 45 seats at checkout with a single-binary local Web CAT server,
-              shared TM, and GitHub checks.
+              Everyone works in a browser on a server you run, with one shared memory and glossary.
             </p>
             <ul className="price-features">
-              <li>Single-binary local Web CAT &amp; TMS server on your own machine or cloud</li>
-              <li>Shared SQLite WAL translation memory and TBX termbases</li>
-              <li>Bilingual HTML and TSV review pack export and re-import</li>
-              <li>GitHub Actions SARIF release gate and VS Code inline diagnostics</li>
+              <li>Team server for your own computer or cloud account</li>
+              <li>Shared translation memory and glossaries</li>
+              <li>Review spreadsheets you can import again from the command line</li>
+              <li>Automatic checks in GitHub and VS Code</li>
             </ul>
             <button
               type="button"
@@ -123,24 +119,23 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
               disabled={busyPlan !== null}
               onClick={() => handleBuy("team")}
             >
-              {busyPlan === "team" ? "Opening Checkout..." : "Buy Team (£990/yr)"}
+              {busyPlan === "team" ? "Opening Checkout..." : "Buy Team, £990 a year"}
             </button>
           </article>
 
           <article className="price-card">
-            <div className="price-tier">Site · 50 Seats</div>
+            <div className="price-tier">Site</div>
             <div className="price-amount">
               £3,900 <span className="price-cadence">/ year</span>
             </div>
-            <div className="price-per-seat">50 team seats · £78/seat/yr</div>
+            <div className="price-per-seat">For fifty people</div>
             <p className="price-summary">
-              Organization-wide licensing with 50 seats, multi-tenant RBAC, and embedding rights.
+              For a whole organisation, or for building Bifolio into your own software.
             </p>
             <ul className="price-features">
-              <li>50 team seats (£78/seat/yr) with unlimited words and target locales</li>
-              <li>Multi-tenant RBAC and immutable SQLite audit logs</li>
-              <li>Rust and WebAssembly engine embedding licence</li>
-              <li>Native Desktop App, Native CLI, private Team TMS, and Browser WASM Studio</li>
+              <li>Everything in Team for fifty people</li>
+              <li>Separate workspaces, roles and an audit log</li>
+              <li>Licence to embed the engine in your product</li>
             </ul>
             <button
               type="button"
@@ -148,15 +143,15 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
               disabled={busyPlan !== null}
               onClick={() => handleBuy("site")}
             >
-              {busyPlan === "site" ? "Opening Checkout..." : "Buy Site (£3,900/yr)"}
+              {busyPlan === "site" ? "Opening Checkout..." : "Buy Site, £3,900 a year"}
             </button>
           </article>
         </div>
 
         <div className="pricing-trust-bar" data-testid="pricing-trust-bar">
-          Signed macOS, Windows, and Linux binaries verify offline with zero telemetry and keep
-          files on your disk. Every order includes an instant Stripe PDF invoice, a 14-day full
-          refund, self-serve cancellation, and direct support at{" "}
+          Your files stay on your own computer or server. You can cancel at any time, and we refund
+          you in full within 14 days if it does not suit you. Stripe sends an invoice straight away.
+          For help, write to{" "}
           <a href="mailto:support@bifolio.io">support@bifolio.io</a>.
         </div>
 
@@ -172,8 +167,8 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
 
         <div className="billing-banner">
           <div>
-            <strong>Already purchased a Bifolio seat?</strong> Retrieve your offline Ed25519 licence
-            key or manage invoices and renewals through Stripe.
+            <strong>Already bought Bifolio?</strong> Get your licence key again, or see your invoices and
+            renewals.
           </div>
           <div className="billing-banner-actions">
             <a
@@ -183,10 +178,10 @@ export function PricingSection({ onNavigate, onOpenResendModal }: PricingSection
               rel="noopener noreferrer"
               data-testid="manage-billing-link"
             >
-              Manage Billing &amp; Invoices
+              Invoices and renewals
             </a>
             <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenResendModal}>
-              Resend Lost Licence Key
+              Send my key again
             </button>
           </div>
         </div>
@@ -233,15 +228,15 @@ export function ResendLicenceModal({ open, onClose }: ResendModalProps) {
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h3 id="resend-modal-title" style={{ fontSize: "1.3rem" }}>
-            Resend Ed25519 Licence Key
+            Send my licence key again
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             Close
           </button>
         </div>
         <p style={{ fontSize: "0.92rem", color: "var(--ink-muted)" }}>
-          Enter the email address used at Stripe Checkout. We will send your active offline licence
-          token so you can reactivate the Native CLI or local Web CAT server.
+          Type the email address you paid with. We will send your current licence key to it, ready to
+          paste into the desktop app.
         </p>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>

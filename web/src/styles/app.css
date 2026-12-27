@@ -299,7 +299,6 @@ p {
   margin-top: 8px;
   color: var(--ink-muted);
   font-size: 1rem;
-  max-width: 740px;
 }
 
 /* Hero */
@@ -1774,4 +1773,28 @@ p {
     white-space: normal;
     text-align: center;
   }
+}
+
+.proof-strip.proof-strip-3 {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+#download .download-grid {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.activation-steps {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+  padding-left: 1.4em;
+}
+
+.panel-card details {
+  margin-top: 16px;
+}
+
+.panel-card summary {
+  cursor: pointer;
+  font-weight: 600;
 }

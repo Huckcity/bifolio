@@ -22,14 +22,14 @@ const SOFTWARE_APP_LD = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "Bifolio",
-  applicationCategory: "DeveloperApplication",
+  applicationCategory: "BusinessApplication",
   operatingSystem: "macOS, Linux, Windows, WebAssembly",
   softwareVersion: "0.3.1",
   url: "https://bifolio.io/",
   downloadUrl: "https://github.com/Huckcity/bifolio/releases/latest",
   image: "https://bifolio.io/og-image.png",
   description:
-    "Local-first localization software, XLIFF 2.1 editor, SQLite translation memory, ICU/CLDR 49 validator, and 44-rule automated LQA for macOS, Linux, Windows, and browser WebAssembly.",
+    "Translation software for apps and websites. Opens XLIFF, PO, Android, Apple and JSON files, remembers past translations and checks placeholders, plurals and glossary words.",
   offers: [
     {
       "@type": "Offer",
@@ -65,16 +65,16 @@ const SOFTWARE_APP_LD = {
 const FAQ_BY_ROUTE = {
   "/": [
     {
-      q: "Do files uploaded to Bifolio Browser Studio leave my device?",
-      a: "No. Bifolio Browser Studio runs compiled Rust WebAssembly locally in your browser tab so localization files never leave your device.",
+      q: "Does my file get uploaded when I use Bifolio in the browser?",
+      a: "No. The browser editor opens and checks the file on your own computer.",
     },
     {
-      q: "Which operating systems does Bifolio support?",
-      a: "Bifolio ships signed native 0.3.1 desktop installers (.dmg, .msi, .deb, .AppImage) and CLI binaries for macOS (Apple Silicon and Intel), Linux (x64 and arm64 musl), and Windows (x64), plus Browser WebAssembly Studio and a single-binary Team TMS server.",
+      q: "What does Bifolio run on?",
+      a: "The desktop app runs on Windows, Mac and Linux. There is also a free editor in the browser, and a team server you can run yourself.",
     },
     {
-      q: "Are there any per-word or target locale fees?",
-      a: "No. Every paid tier (Pro £290/yr, Team £990/yr per 5-seat pack up to 45 seats, Site 50 seats £3,900/yr) includes unlimited words, unlimited locales, an instant Stripe invoice, and a 14-day full refund.",
+      q: "Do I pay by the word or by the language?",
+      a: "No. Pro is £290 a year for one person, Team is £990 a year for five and Site is £3,900 a year for fifty. Words and languages are unlimited, and you can get a full refund within 14 days.",
     },
   ],
   "/tms": [

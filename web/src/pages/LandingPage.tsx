@@ -1,6 +1,6 @@
 import { HeroMiniWorkbench } from "../components/HeroMiniWorkbench";
 import { PricingSection } from "../components/PricingSection";
-import { GITHUB_REPO_URL, RELEASES_LATEST_URL, RELEASE_VERSION } from "../lib/releases";
+import { DESKTOP_DOWNLOADS, GITHUB_REPO_URL } from "../lib/releases";
 import type { AppRoute, NavigateOptions } from "../lib/router";
 
 interface LandingPageProps {
@@ -14,13 +14,12 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
       <section className="hero-section">
         <div className="container hero-grid">
           <div>
-            <div className="eyebrow">LOCAL-FIRST CAT, TM &amp; LQA FOR MACOS, LINUX &amp; WINDOWS</div>
-            <h1 className="hero-h1">
-              Ship clean translations on any OS with flat annual pricing
-            </h1>
+            <div className="eyebrow">TRANSLATION SOFTWARE FOR APPS AND WEBSITES</div>
+            <h1 className="hero-h1">Translate your app’s text and catch mistakes before release</h1>
             <p className="hero-copy">
-              Edit XLIFF 2.1, PO, Fluent, Android XML, and Trados SDLXLIFF locally, catch broken
-              ICU plurals and tags before release, and pay £290/yr per seat for unlimited words.
+              Bifolio opens the text files that apps, websites and games are built from and shows the
+              original beside the translation. It points out missing placeholders, wrong plurals and
+              words your glossary doesn’t allow while you type.
             </p>
 
             <div className="hero-cta-row">
@@ -29,37 +28,32 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
                 className="btn btn-primary"
                 onClick={() => onNavigate("/studio")}
               >
-                Test Your Own File Free
+                Open a file free
               </button>
-              <a
-                href={RELEASES_LATEST_URL}
-                className="btn btn-ghost"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Download {RELEASE_VERSION}
+              <a href="#download" className="btn btn-ghost">
+                Get the desktop app
               </a>
             </div>
 
             <div className="hero-subcta-row">
               <a href="#pricing" className="hero-subcta-link">
-                See Pricing (£290/yr)
+                £290 a year for each person
               </a>
-              <span>Runs locally in WebAssembly — files stay on your device.</span>
+              <span>Your files stay on your computer.</span>
             </div>
 
-            <div className="hero-ledger-strip" aria-label="Local privacy and delivery guarantees">
+            <div className="hero-ledger-strip" aria-label="What to expect">
               <div className="hero-stat">
-                <div className="hero-stat-val">100% local in browser</div>
-                <div className="hero-stat-label">Files stay on your device</div>
+                <div className="hero-stat-val">19 file types</div>
+                <div className="hero-stat-label">XLIFF, PO, Android, Apple, JSON and more</div>
               </div>
               <div className="hero-stat">
-                <div className="hero-stat-val">Signed {RELEASE_VERSION} binaries</div>
-                <div className="hero-stat-label">macOS notarised · Windows signed · Linux</div>
+                <div className="hero-stat-val">Windows, Mac, Linux</div>
+                <div className="hero-stat-label">Or in your browser with nothing to install</div>
               </div>
               <div className="hero-stat">
-                <div className="hero-stat-val">14-day full refund</div>
-                <div className="hero-stat-label">Instant Stripe invoice · Offline key</div>
+                <div className="hero-stat-val">No word limits</div>
+                <div className="hero-stat-label">One yearly price, any number of languages</div>
               </div>
             </div>
           </div>
@@ -71,135 +65,118 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
       <section className="section">
         <div className="container">
           <div className="section-header">
-            <span className="folio-num">§02 / Proof</span>
+            <span className="folio-num">§02 / Work</span>
             <div>
-              <h2 className="section-title">
-                Catch release-breaking string bugs and migrate legacy packages locally
-              </h2>
+              <h2 className="section-title">Who it is for</h2>
               <p className="section-lead">
-                Bifolio ships as a native desktop app, a native CLI, a single-binary Web CAT &amp;
-                Team TMS server you run on your own hardware, and a zero-install Browser WASM Studio
-                sharing the exact same verified Rust core.
+                Translators and localization teams who work on software text, and the developers who
+                hand them the files. Bifolio does not open Word, Excel or PowerPoint documents. If an
+                agency sends you a Trados or memoQ bilingual file (SDLXLIFF or MQXLIFF), you can open
+                that and send it back in the same format.
               </p>
-            </div>
-          </div>
-
-          <div className="proof-strip" aria-label="Verified benchmark measurements">
-            <div className="proof-cell">
-              <div className="proof-val">100.0%</div>
-              <div className="proof-label">ICU / CLDR 49 accuracy across 12,280 tests</div>
-            </div>
-            <div className="proof-cell">
-              <div className="proof-val">4,935 / s</div>
-              <div className="proof-label">TM lookups/sec on 105k segments</div>
-            </div>
-            <div className="proof-cell">
-              <div className="proof-val">26.23×</div>
-              <div className="proof-label">Faster SRX 2.0 than Okapi</div>
-            </div>
-            <div className="proof-cell">
-              <div className="proof-val">5.61×</div>
-              <div className="proof-label">Faster extract &amp; export than Okapi tikal</div>
-            </div>
-            <div className="proof-cell">
-              <div className="proof-val">59.49M</div>
-              <div className="proof-label">Clean parser fuzz runs (8 CPU-h) · 44 LQA rules</div>
             </div>
           </div>
 
           <div className="ledger-grid">
             <article className="ledger-card">
               <div className="ledger-card-top">
-                <h3>19 Lossless Localization Formats</h3>
-                <span className="ledger-metric">19 formats</span>
+                <h3>Opens the files developers send</h3>
               </div>
               <p>
-                Extract, edit, and reconstruct OASIS XLIFF 2.1/2.0/1.2, Trados SDLXLIFF, memoQ
-                MQXLIFF, GNU Gettext PO/POT, Mozilla Fluent, Android XML, Apple Strings/XCStrings,
-                JSON/ARB, YAML, Properties, TMX 1.4b, and TBX v3 with file skeletons intact.
+                XLIFF, Gettext PO, Android and Apple strings, Fluent, JSON, YAML, Properties, Trados
+                SDLXLIFF and memoQ MQXLIFF. You edit only the words, and the file goes back with
+                everything around them unchanged.
               </p>
-              <div className="ledger-meta">
-                Validated against OASIS XLIFF 2.1 XSD (51/51 valid, 157/157 invalid rejected)
-              </div>
             </article>
 
             <article className="ledger-card">
               <div className="ledger-card-top">
-                <h3>ICU MessageFormat &amp; CLDR 49</h3>
-                <span className="ledger-metric">12,280 / 12,280 pass</span>
+                <h3>Checks plurals in each language</h3>
               </div>
               <p>
-                Parse ICU MessageFormat 1 and 2 syntax, verify required CLDR 49 cardinal and
-                ordinal plural categories across 334 locale groups, and catch dropped printf,
-                Android, Apple, Mustache, and Fluent placeholders before shipping.
+                Polish needs more plural forms than English, and Arabic needs six. Bifolio knows which
+                forms each language uses and tells you when one is missing, before it shows up as a
+                broken sentence in the app.
               </p>
-              <div className="ledger-meta">
-                100.0% CLDR 49 plural match · 545/545 FormatJS agreement · 98/98 Fluent fixtures
-              </div>
             </article>
 
             <article className="ledger-card">
               <div className="ledger-card-top">
-                <h3>Local SQLite Translation Memory</h3>
-                <span className="ledger-metric">4,935 lookups/sec</span>
+                <h3>Remembers what you translated</h3>
               </div>
               <p>
-                Store hundreds of thousands of translation units in a local SQLite WAL file on your
-                disk with fast fuzzy ranking, 101% in-context exact matching, and weighted
-                word-count leverage reports.
+                When a sentence is close to one you have done before, the earlier translation is
+                offered with a match score. The memory is a file on your own computer, and you can
+                bring in an existing one as TMX.
               </p>
-              <div className="ledger-meta">
-                4,935 lookups/sec on 105,000 segments · 99.54% Recall@5 · TMX 1.4b DTD valid
-              </div>
             </article>
 
             <article className="ledger-card">
               <div className="ledger-card-top">
-                <h3>Automated 44-Rule LQA &amp; SARIF</h3>
-                <span className="ledger-metric">44 rules · 32.1 ms</span>
+                <h3>Finds the errors that break apps</h3>
               </div>
               <p>
-                Catch missing inline tags, broken ICU plurals, dropped printf placeholders, number
-                and punctuation mismatches, forbidden TBX glossary terms, and RTL bidi errors
-                before strings reach release builds.
+                It flags a missing <code>{"{count}"}</code>, a lost link tag, a number that changed,
+                or a term your glossary forbids. Each problem says what is wrong and which line it is on.
               </p>
-              <div className="ledger-meta">
-                100.0% precision (0 false positives on 1,322 cases) · SARIF 2.1.0 GitHub Actions
-              </div>
             </article>
 
             <article className="ledger-card">
               <div className="ledger-card-top">
-                <h3>LISA SRX 2.0 Segmentation</h3>
-                <span className="ledger-metric">26.23× faster</span>
+                <h3>Sends a review copy to a colleague</h3>
               </div>
               <p>
-                Split and merge multilingual paragraphs using standards-compliant LISA SRX 2.0 XML
-                rulesets combined with Unicode UAX #29 sentence boundaries across English, German,
-                French, Spanish, Japanese, Arabic, and custom rules.
+                Save the original and translation side by side as a web page or a spreadsheet file, so
+                a reviewer can read and mark it up without having Bifolio.
               </p>
-              <div className="ledger-meta">
-                99.903% F1 at 26.23× Okapi speed across 2,574 paragraphs · SRX 2.0 XSD valid
-              </div>
             </article>
 
             <article className="ledger-card">
               <div className="ledger-card-top">
-                <h3>Offline Ed25519 Keys &amp; Package Migration</h3>
-                <span className="ledger-metric">Zero phone-home</span>
+                <h3>Lets a team work together</h3>
               </div>
               <p>
-                Activate Pro and Team seats with signed Ed25519 keys that verify completely offline.
-                Export HTML and TSV bilingual review sheets, run 3-way bilingual merges, and migrate
-                legacy Trados SDLXLIFF or memoQ MQXLIFF files cleanly.
+                With a Team licence you run Bifolio on your own server. Translators and reviewers work
+                in a browser and share one memory and glossary.{" "}
+                <a
+                  href="/tms/"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate("/tms");
+                  }}
+                >
+                  See the team version
+                </a>
               </p>
-              <div className="ledger-meta">
-                Works offline in air-gapped networks · GitHub Actions SARIF &amp; VS Code .vsix
-              </div>
             </article>
           </div>
+        </div>
+      </section>
 
-          <div className="proof-links">
+      <section className="section" id="download">
+        <div className="container">
+          <div className="section-header">
+            <span className="folio-num">§03 / App</span>
+            <div>
+              <h2 className="section-title">Get the desktop app</h2>
+              <p className="section-lead">
+                Install it, open a file, and paste your licence key when you are ready to use Pro. The
+                Windows installer is signed and the Mac one is notarised by Apple.
+              </p>
+            </div>
+          </div>
+          <div className="download-grid">
+            {DESKTOP_DOWNLOADS.map((item) => (
+              <a key={item.id} href={item.url} className="download-card">
+                <span className="download-card-title">{item.shortLabel}</span>
+                <span className="download-card-meta">{item.platform}</span>
+                <span className="download-card-file">{item.filename}</span>
+              </a>
+            ))}
+          </div>
+          <p className="section-lead">
+            Developers can also use the command line, the GitHub Action and the VS Code extension to
+            check translations on every build.{" "}
             <a
               href="/docs/"
               onClick={(e) => {
@@ -207,24 +184,21 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
                 onNavigate("/docs");
               }}
             >
-              Inspect local benchmark commands in Docs →
+              Developer downloads and guides
             </a>
-            <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">
-              Verify benchmarks &amp; source on GitHub →
-            </a>
-          </div>
+          </p>
         </div>
       </section>
 
       <section className="section">
         <div className="container">
           <div className="section-header">
-            <span className="folio-num">§03 / Cost</span>
+            <span className="folio-num">§04 / Cost</span>
             <div>
-              <h2 className="section-title">Published pricing compared against legacy tools</h2>
+              <h2 className="section-title">What other tools charge</h2>
               <p className="section-lead">
-                Legacy desktop CAT suites require Windows virtual machines on macOS or Linux, while
-                hosted TMS vendors charge monthly fees tied to hosted or processed word counts.
+                Trados Studio and memoQ run on Windows and also handle Word documents. Phrase, Lokalise
+                and Crowdin run online and charge by words, languages or users.
               </p>
             </div>
           </div>
@@ -233,18 +207,18 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
             <table className="editorial-table">
               <thead>
                 <tr>
-                  <th>Platform</th>
-                  <th>Published Pricing</th>
-                  <th>Operating Systems &amp; Delivery</th>
-                  <th>Metering Model</th>
+                  <th>Tool</th>
+                  <th>Price</th>
+                  <th>Where it runs</th>
+                  <th>What you pay for</th>
                 </tr>
               </thead>
               <tbody>
                 <tr className="highlight-row">
                   <td>Bifolio</td>
-                  <td>£290/yr Pro · £990/yr Team (5-seat packs, up to 45 seats) · £3,900/yr Site (50 seats)</td>
-                  <td>Native Desktop App + CLI + private Team TMS + Browser WASM (macOS, Linux, Windows)</td>
-                  <td>Flat annual seat licence, unlimited words and locales</td>
+                  <td>£290 a year for one person · £990 for five · £3,900 for fifty</td>
+                  <td>Windows, Mac and Linux app, browser, or your own server</td>
+                  <td>Each person. Words and languages are unlimited</td>
                 </tr>
                 <tr>
                   <td>RWS Trados Studio</td>
@@ -286,7 +260,7 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
               className="btn btn-ghost btn-sm"
               onClick={() => onNavigate("/compare")}
             >
-              Read Full Feature &amp; Migration Comparison
+              Compare features in full
             </button>
             <button
               type="button"
@@ -307,6 +281,49 @@ export function LandingPage({ onNavigate, onOpenResendModal }: LandingPageProps)
       </section>
 
       <PricingSection onNavigate={onNavigate} onOpenResendModal={onOpenResendModal} />
+
+      <section className="section">
+        <div className="container">
+          <div className="section-header">
+            <span className="folio-num">§06 / Tests</span>
+            <div>
+              <h2 className="section-title">How it was tested</h2>
+              <p className="section-lead">
+                The checks run against the published test files for each standard, and against Okapi, a
+                widely used open-source localization toolkit. The commands and results are public.
+              </p>
+            </div>
+          </div>
+          <div className="proof-strip proof-strip-3" aria-label="Test results">
+            <div className="proof-cell">
+              <div className="proof-val">12,280 / 12,280</div>
+              <div className="proof-label">plural rules matched to the Unicode CLDR 49 tests</div>
+            </div>
+            <div className="proof-cell">
+              <div className="proof-val">0</div>
+              <div className="proof-label">false alarms on 1,322 checked cases</div>
+            </div>
+            <div className="proof-cell">
+              <div className="proof-val">5.61×</div>
+              <div className="proof-label">faster than Okapi at opening and saving files</div>
+            </div>
+          </div>
+          <div className="proof-links">
+            <a
+              href="/docs/"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate("/docs");
+              }}
+            >
+              Run the tests yourself
+            </a>
+            <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">
+              Read the source on GitHub
+            </a>
+          </div>
+        </div>
+      </section>
     </>
   );
 }
